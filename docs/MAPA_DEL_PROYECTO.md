@@ -166,6 +166,23 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `revision/limpiar-pruebas.sql` | Borra las sesiones de prueba (`prueba-rev-tec-03`, `ci`) | T2-06 ✅ |
 | `verificar.ps1` | Reemplaza a la CI:<br>1. secretos;<br>2. `dotnet test`;<br>3. lint y compilación de la PWA;<br>4. `pytest`;<br>5. Docker Compose desde cero con 60 sesiones simultáneas;<br>6. imagen de Render | D-14 ✅ |
 
+## `Modulo_Extraccion/` · Voice Studio, clonación de voz (D-15, Tarjeta 4)
+
+Servicio independiente en Python (FastAPI :8000). Makoto lo llamará desde el servidor en la pantalla A5.
+
+| Archivo | Qué hace | Estado |
+| --- | --- | --- |
+| `main.py` | API:<br>· extracción de voz (ffmpeg → Demucs → limpieza y normalización);<br>· síntesis con XTTS-v2 con semilla y velocidad;<br>· trabajos con avance y tiempo restante, guardados en `data/jobs`;<br>· metadatos con origen y SHA-256.<br>Clave solo en `X-API-Key`; ids validados | ✅ base corregida · faltan optimizaciones |
+| `requirements.txt` | Versiones fijas (fastapi, coqui-tts 0.28, demucs 4.1, torch 2.8 CPU…) | ✅ |
+| `README.md` | Instalación, variables, API, correcciones D-15, pruebas y problemas frecuentes | ✅ |
+| `REQUISITOS.txt` | Notas originales del módulo (las vigentes están en `README.md`) | 🧊 |
+| `VoiceStudioClient.cs` | Cliente C# de referencia (semilla, velocidad, origen, metadatos). Se copiará a `backend/Makoto.Api/Services` al integrar A5 | 🟡 referencia |
+| `tests/test_api.py` | 11 pruebas sin modelos: clave, ids inválidos, formatos, consentimiento, metadatos, reinicio, semilla y velocidad | ✅ |
+| `colab/VoiceStudio.ipynb` | Cuaderno de Google Colab (GPU T4 gratuita) que reutiliza `main.py` sin servidor: Drive como almacenamiento, extracción, generación, ajuste de velocidad a una duración y exportación en ZIP (WAV + JSON) | ✅ |
+| `web-app/` | Interfaz React solo para pruebas locales: mis voces y generar audio, con origen, velocidad y semilla. La reemplaza la pantalla A5 de Makoto | 🟡 herramienta de pruebas |
+| `data/` | Voces (`voices/{id}/sample.wav`, `meta.json`), audios generados (`out/`) y trabajos (`jobs/`). **No se versiona** | — |
+| `venv/` | Entorno virtual local. **No se versiona**; conviene volver a crearlo (el copiado apunta a OneDrive) | — |
+
 ## `docs/`
 
 | Archivo | Qué contiene |
@@ -187,4 +204,5 @@ Diseño de interfaces: Figma «Makoto · Interfaces», https://www.figma.com/des
 | T2-08 Test | `Evaluacion` pasa a una por voz (migración nueva), siembra de `instrumento_items`; `SesionesController` (participante, evaluación, comparación); `TestView` → componentes P4 y P5 en `experimento/` |
 | T2-10 Telemetría | `SesionesController.Eventos` y `ReproductorBloqueado` (enviar inicio, fin y pausas) |
 | T2-12 y T2-20 Panel | `DashboardView` → A0 y A1 con las tarjetas; `Administrador` y login JWT; exportación CSV |
+| D-15 Integración de la clonación (A5) | `Modulo_Extraccion/VoiceStudioClient.cs` → `Services/`, nuevo controlador de clonación en el panel, pantalla A5 y servicio en `docker-compose` |
 | D-16 Generación automática | `tools/audio-pipeline` al servidor (Python en `Dockerfile.render`), audios en Neon, `CondicionVocal` dinámica, pantallas A2–A4 |

@@ -31,6 +31,7 @@ makoto-experimental/
 ├── datos/audios/certificados/  # Los 6 audios certificados (T2-03 y T2-04)
 ├── tools/audio-pipeline/       # Síntesis de los 6 audios con Azure Speech + medición de F0 con Praat (T2-03)
 ├── tools/revision/             # Script de concurrencia y limpieza para las revisiones técnicas (T2-06)
+├── Modulo_Extraccion/          # Voice Studio: extracción y clonación de voz con Demucs + XTTS-v2 (Tarjeta 4, D-15)
 ├── tools/verificar.ps1         # Verificación local completa (reemplaza a GitHub Actions, D-14)
 ├── .githooks/pre-commit        # Bloquea commits con .env o contraseñas (D-14)
 ├── CLAUDE.md                   # Contexto y reglas para Claude Code
@@ -267,6 +268,25 @@ git log -p --all | Select-String -Pattern "npg_|neon\.tech|ClaveTemporal=|PASSWO
 
 Solo deben aparecer valores de ejemplo (`cambie_esta_clave…`) o vacíos.
 
+## Clonación de voz · Modulo_Extraccion (D-15, Tarjeta 4)
+
+Servicio aparte (FastAPI, puerto 8000) que extrae una voz de un audio o video (Demucs) y genera el guion con ella (XTTS-v2). Instalación, variables, API, pruebas y problemas frecuentes: [Modulo_Extraccion/README.md](Modulo_Extraccion/README.md).
+
+Correcciones aplicadas antes de integrarlo (01/12/2026):
+- validación de ids (antes `DELETE /api/voices/..` podía borrar todas las voces);
+- la clave solo va en la cabecera `X-API-Key`;
+- semilla y velocidad en la síntesis;
+- metadatos de origen y SHA-256;
+- trabajos guardados en disco;
+- límite de subida;
+- dependencias fijas.
+
+`venv/`, `Modulo_Extraccion/data/` (voces y audios de personas), `web-app/.env`, `node_modules/`, `__pycache__/`, `.ipynb_checkpoints/`, los ZIP exportados y los archivos de modelos (`*.pth`, `*.pt`, `*.ckpt`, `*.safetensors`) no se suben a Git (ver `.gitignore`).
+
+**Con GPU gratuita:** el cuaderno `Modulo_Extraccion/colab/VoiceStudio.ipynb` hace lo mismo en Google Colab, desde el cuaderno y sin servidor (Colab prohíbe servir APIs, proxies y deepfakes). Guarda modelos, voces y pistas en Google Drive y exporta un ZIP (WAV + JSON) para subirlo a Makoto.
+
+Integración prevista: Makoto llamará a Voice Studio desde el servidor (`VoiceStudioClient`); la pista clonada pasará por el mismo proceso de F0, 70 dB y certificación, y aparecerá en «Voces del experimento».
+
 ## Audios: síntesis y certificación (T2-03 y T2-04)
 
 Se ejecuta desde `tools/audio-pipeline` (necesita Python 3.12 y una clave de Azure Speech):
@@ -425,6 +445,7 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 | La PWA en Render dice «El enlace no tiene un código de estudio válido» | Abra la URL con `?codigo=<código>`, el mismo valor de `Estudio__CodigoAcceso`. |
 | El panel responde `429 Too Many Requests` | Se superó el límite de intentos por minuto. Espere un minuto. |
 | La primera visita a Render tarda unos 50 s | El plan gratuito duerme el servicio tras 15 min sin uso. Ábralo unos minutos antes de cada sesión o demostración, junto con `/health/ready` para despertar Neon. |
+| `git status` muestra miles de archivos de `Modulo_Extraccion/venv` | `.gitignore` ya ignora `venv/`. Si se agregaron antes, quítelos del índice: `git rm -r --cached Modulo_Extraccion/venv` (no borra la carpeta) |
 | La pestaña Actions de GitHub no ejecuta nada | Actions está deshabilitado en la cuenta universitaria (D-14). Use `tools\verificar.ps1`. |
 | `verificar.ps1`: «El puerto 8080 está en uso» | Detenga su entorno con `docker compose stop` y repita. |
 | `git commit`: «pre-commit: … puede contener secretos» | El hook detectó un `.env` o una contraseña. Quítelo del commit (`git restore --staged <archivo>`) y guarde el valor solo en `.env` o en Render. |

@@ -28,11 +28,23 @@ dist/
 *.mp3
 !datos/audios/certificados/*.mp3
 
-# Python (pipeline de audio)
+# Python (pipeline de audio y Modulo_Extraccion)
 .venv/
+venv/
 __pycache__/
 .pytest_cache/
 
 # Sistema
 .DS_Store
 Thumbs.db
+
+# D-15: voces extraídas, audios clonados y trabajos de Voice Studio (son datos de voz de personas: no se versionan)
+Modulo_Extraccion/data/
+# D-15: copias automáticas de Jupyter/Colab, exportaciones de pistas (ZIP del cuaderno) y modelos descargados
+# (XTTS-v2 pesa ~2 GB; se guardan en la caché de Drive o del usuario, nunca en el repositorio)
+.ipynb_checkpoints/
+*.zip
+*.pth
+*.pt
+*.ckpt
+*.safetensors

@@ -1,0 +1,58 @@
+D-15 (01/12/2026): las instrucciones actualizadas están en README.md
+(requirements.txt con versiones fijas, COQUI_TOS_AGREED en la API, venv nuevo si se copió la carpeta).
+
+VOICE STUDIO - REQUISITOS Y DEPENDENCIAS
+========================================
+
+PROGRAMAS DEL SISTEMA
+- Python 3.11 (3.10 a 3.12 también sirven; evita versiones más nuevas)
+    Windows: winget install Python.Python.3.11   (o instalador de python.org
+    marcando "Add python.exe to PATH")
+- Node.js 18 o superior (LTS)  ->  nodejs.org
+- FFmpeg (incluye ffprobe) y que esté en el PATH
+    Windows: winget install ffmpeg
+    Mac: brew install ffmpeg
+    Linux: sudo apt install ffmpeg
+- Internet en la primera ejecución (descarga de modelos)
+
+RECURSOS RECOMENDADOS
+- Disco: unos 8 GB libres (PyTorch, modelo XTTS-v2 de ~2 GB, modelo Demucs de ~80 MB)
+- RAM: 8 GB mínimo, 16 GB recomendado
+- GPU NVIDIA: opcional pero muy recomendada (en CPU la generación es lenta)
+
+DEPENDENCIAS DE PYTHON (api/requirements.txt)
+- fastapi, uvicorn[standard], python-multipart  -> servidor API
+- coqui-tts                                     -> XTTS-v2 (clonación y síntesis)
+- demucs                                        -> aislar la voz del fondo
+- numpy, soundfile                              -> manejo y guardado de audio
+
+DEPENDENCIAS DE LA INTERFAZ (se instalan solas con Vite + plantilla React)
+- react, react-dom
+- vite, @vitejs/plugin-react
+
+INSTALACIÓN DE LA API (CMD de Windows, desde voice-studio\api)
+    py -3.11 -m venv venv
+    venv\Scripts\activate
+    python -m pip install --upgrade pip
+    pip install -r requirements.txt
+    set API_KEY=tu-clave
+    python -m uvicorn main:app --port 8000
+
+INSTALACIÓN DE LA INTERFAZ (otra terminal, desde voice-studio)
+    npm create vite@latest web-app -- --template react
+    cd web-app
+    npm install
+    (copiar App.jsx y styles.css a src\, borrar "import './index.css'" en main.jsx)
+    (crear .env con VITE_API_URL=http://localhost:8000 y VITE_API_KEY=tu-clave)
+    npm run dev          ->  http://localhost:5173
+
+VARIABLES DE ENTORNO DE LA API
+- API_KEY        clave que exige la API (header X-API-Key)
+- CORS_ORIGINS   orígenes permitidos, separados por coma
+- DATA_DIR       carpeta donde se guardan voces y audios (por defecto "data")
+- MAX_SAMPLE_SECONDS  segundos máximos que se procesan de cada archivo (por defecto 90)
+- TORCH_THREADS  hilos de CPU para PyTorch (por defecto, la mitad de los núcleos lógicos)
+
+PARA ASP.NET CORE
+- Paquetes: ninguno extra (usa HttpClient y System.Text.Json de .NET 8+)
+- Archivo: dotnet/VoiceStudioClient.cs

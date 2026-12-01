@@ -1,0 +1,18 @@
+# Voice Studio API (Modulo_Extraccion) · Python 3.11
+# D-15: versiones fijas = las del venv con el que se probó el módulo (01/12/2026).
+# Con «>=», una versión nueva de torch o coqui-tts podía romper Demucs o XTTS sin aviso.
+# Instalar:  pip install -r requirements.txt     (requiere FFmpeg en el PATH)
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+coqui-tts==0.28.0          # XTTS-v2: clonación de voz y síntesis (licencia CPML: solo uso no comercial)
+transformers==4.57.6       # dependencia de coqui-tts (fijada para que no cambie la API interna)
+demucs==4.1.0              # separación de voz y fondo
+torch==2.8.0               # CPU. Con GPU NVIDIA: instale la variante CUDA de la misma versión (ver README)
+torchaudio==2.8.0
+numpy==2.4.6
+soundfile==0.14.0
+
+# Pruebas (no descargan modelos):  python -m pytest -q tests
+pytest==8.4.2
+httpx==0.28.1
