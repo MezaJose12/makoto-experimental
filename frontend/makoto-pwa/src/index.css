@@ -55,3 +55,35 @@ button.secundario { background: var(--superficie); color: var(--acento); border:
 .reproductor .avance > div { height: 100%; background: var(--acento); transition: width .25s linear; }
 .reproductor p { margin: 8px 0 0; font-size: .8rem; }
 button.redondo { width: 48px; height: 48px; border-radius: 50%; padding: 0; font-size: 1rem; flex: none; }
+
+/* ── T2-08: Test por voz y comparación final (Figma P4–P6) ── */
+.cuestionario h2 { margin-top: 24px; }
+.item { display: block; margin: 0 0 14px; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; }
+.item.pendiente { border-color: color-mix(in srgb, var(--aviso) 45%, transparent); background: color-mix(in srgb, var(--aviso) 7%, transparent); }
+fieldset.item { min-width: 0; }
+/* La leyenda como un título normal (sin el corte del borde del fieldset) */
+fieldset.item legend { float: left; width: 100%; padding: 0; }
+fieldset.item .opciones { clear: both; }
+.item legend, .item > label { font-weight: 500; }
+.deslizador { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.deslizador input[type=range] { flex: 1; accent-color: var(--acento); }
+.deslizador output { min-width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--suave); }
+.item.pendiente .deslizador input[type=range] { opacity: .55; }
+.anclas { display: flex; justify-content: space-between; font-size: .75rem; color: var(--suave); }
+.opciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.opcion { display: inline-flex; align-items: center; padding: 6px 14px; border: 1px solid var(--borde); border-radius: 18px; cursor: pointer; background: var(--superficie); }
+.opciones.compacto { flex-wrap: nowrap; gap: 6px; }
+/* Las 7 opciones caben en una fila incluso a 360 px: se reparten el ancho hasta 40 px cada una */
+.opciones.compacto .opcion { flex: 1 1 0; max-width: 40px; aspect-ratio: 1; padding: 0; justify-content: center; border-radius: 50%; }
+.opcion input { position: absolute; opacity: 0; pointer-events: none; }
+.opcion:has(input:focus-visible) { outline: 2px solid var(--acento); outline-offset: 2px; }
+.opcion.elegida { background: var(--acento); border-color: var(--acento); color: var(--superficie); }
+.item textarea, .item input.corto { display: block; width: 100%; margin-top: 6px; font: inherit; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; background: var(--fondo); color: inherit; }
+.item input.corto { max-width: 120px; }
+.ranking { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+.ranking li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 10px; background: var(--fondo); }
+.ranking li.primero { background: color-mix(in srgb, var(--acento) 12%, var(--superficie)); }
+.ranking .puesto { font-weight: 700; color: var(--acento); min-width: 1.2em; }
+.ranking .nombre { flex: 1; font-weight: 500; }
+button.chico { padding: 4px 10px; font-size: .85rem; }
+.codigo { display: inline-block; font-size: 1.3rem; font-weight: 700; color: var(--acento); padding: 8px 16px; border-radius: 8px; background: color-mix(in srgb, var(--acento) 12%, var(--superficie)); }

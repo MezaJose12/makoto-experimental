@@ -190,11 +190,13 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("sesion_id");
 
-                    b.Property<string>("ExperienciaAsistentesVoz")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
-                        .HasColumnName("experiencia_asistentes_voz");
+                    b.Property<short>("Edad")
+                        .HasColumnType("smallint")
+                        .HasColumnName("edad");
+
+                    b.Property<short>("ExperienciaVoz")
+                        .HasColumnType("smallint")
+                        .HasColumnName("experiencia_voz");
 
                     b.Property<string>("Genero")
                         .IsRequired()
@@ -202,15 +204,19 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("character varying(30)")
                         .HasColumnName("genero");
 
-                    b.Property<string>("RangoEdad")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
-                        .HasColumnName("rango_edad");
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("observaciones");
 
                     b.HasKey("SesionId");
 
-                    b.ToTable("datos_participante", (string)null);
+                    b.ToTable("datos_participante", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_datos_participante_edad", "edad BETWEEN 18 AND 99");
+
+                            t.HasCheckConstraint("ck_datos_participante_experiencia", "experiencia_voz BETWEEN 1 AND 5");
+                        });
                 });
 
             modelBuilder.Entity("Makoto.Api.Models.Evaluacion", b =>
@@ -220,9 +226,22 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Comentario")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("comentario");
+
+                    b.Property<int>("CondicionVocalId")
+                        .HasColumnType("integer")
+                        .HasColumnName("condicion_vocal_id");
+
                     b.Property<DateTime>("EnviadaUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("enviada_utc");
+
+                    b.Property<bool>("EscuchaCompleta")
+                        .HasColumnType("boolean")
+                        .HasColumnName("escucha_completa");
 
                     b.Property<string>("GeneroPercibido")
                         .IsRequired()
@@ -234,24 +253,32 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("smallint")
                         .HasColumnName("naturalidad");
 
+                    b.Property<int>("Pista")
+                        .HasColumnType("integer")
+                        .HasColumnName("pista");
+
                     b.Property<Guid>("SesionId")
                         .HasColumnType("uuid")
                         .HasColumnName("sesion_id");
 
-                    b.Property<string>("TonoPercibido")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("tono_percibido");
+                    b.Property<short>("Tono")
+                        .HasColumnType("smallint")
+                        .HasColumnName("tono");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SesionId")
+                    b.HasIndex("CondicionVocalId");
+
+                    b.HasIndex("SesionId", "Pista")
                         .IsUnique();
 
                     b.ToTable("evaluaciones", null, t =>
                         {
                             t.HasCheckConstraint("ck_evaluaciones_naturalidad", "naturalidad BETWEEN 1 AND 7");
+
+                            t.HasCheckConstraint("ck_evaluaciones_pista", "pista >= 1");
+
+                            t.HasCheckConstraint("ck_evaluaciones_tono", "tono BETWEEN 1 AND 7");
                         });
                 });
 
@@ -373,6 +400,186 @@ namespace Makoto.Api.Migrations
                         {
                             t.HasCheckConstraint("ck_instrumento_items_escala", "escala_min < escala_max");
                         });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Activo = true,
+                            Codigo = "PETS_E1",
+                            EscalaMax = (short)100,
+                            EscalaMin = (short)0,
+                            Factor = "ER",
+                            Instrumento = "PETS",
+                            Invertido = false,
+                            Orden = 1,
+                            TextoEs = "El asistente tuvo en cuenta mi estado mental."
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Activo = true,
+                            Codigo = "PETS_E2",
+                            EscalaMax = (short)100,
+                            EscalaMin = (short)0,
+                            Factor = "ER",
+                            Instrumento = "PETS",
+                            Invertido = false,
+                            Orden = 2,
+                            TextoEs = "El asistente parecía emocionalmente inteligente."
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Activo = true,
+                            Codigo = "PETS_E3",
+                            EscalaMax = (short)100,
+                            EscalaMin = (short)0,
+                            Factor = "ER",
+                            Instrumento = "PETS",
+                            Invertido = false,
+                            Orden = 3,
+                            TextoEs = "El asistente expresó emociones."
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Activo = true,
+                            Codigo = "PETS_E4",
+                            EscalaMax = (short)100,
+                            EscalaMin = (short)0,
+                            Factor = "ER",
+                            Instrumento = "PETS",
+                            Invertido = false,
+                            Orden = 4,
+                            TextoEs = "El asistente se solidarizó conmigo."
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Activo = true,
+                            Codigo = "PETS_E5",
+                            EscalaMax = (short)100,
+                            EscalaMin = (short)0,
+                            Factor = "ER",
+                            Instrumento = "PETS",
+                            Invertido = false,
+                            Orden = 5,
+                            TextoEs = "El asistente mostró interés en mí."
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Activo = true,
+                            Codigo = "PETS_E6",
+                            EscalaMax = (short)100,
+                            EscalaMin = (short)0,
+                            Factor = "ER",
+                            Instrumento = "PETS",
+                            Invertido = false,
+                            Orden = 6,
+                            TextoEs = "El asistente me apoyó para afrontar una situación emocional."
+                        },
+                        new
+                        {
+                            Id = 7,
+                            Activo = true,
+                            Codigo = "PETS_U1",
+                            EscalaMax = (short)100,
+                            EscalaMin = (short)0,
+                            Factor = "UT",
+                            Instrumento = "PETS",
+                            Invertido = false,
+                            Orden = 7,
+                            TextoEs = "El asistente entendió mis objetivos."
+                        },
+                        new
+                        {
+                            Id = 8,
+                            Activo = true,
+                            Codigo = "PETS_U2",
+                            EscalaMax = (short)100,
+                            EscalaMin = (short)0,
+                            Factor = "UT",
+                            Instrumento = "PETS",
+                            Invertido = false,
+                            Orden = 8,
+                            TextoEs = "El asistente entendió mis necesidades."
+                        },
+                        new
+                        {
+                            Id = 9,
+                            Activo = true,
+                            Codigo = "PETS_U3",
+                            EscalaMax = (short)100,
+                            EscalaMin = (short)0,
+                            Factor = "UT",
+                            Instrumento = "PETS",
+                            Invertido = false,
+                            Orden = 9,
+                            TextoEs = "Confié en el asistente."
+                        },
+                        new
+                        {
+                            Id = 10,
+                            Activo = true,
+                            Codigo = "PETS_U4",
+                            EscalaMax = (short)100,
+                            EscalaMin = (short)0,
+                            Factor = "UT",
+                            Instrumento = "PETS",
+                            Invertido = false,
+                            Orden = 10,
+                            TextoEs = "El asistente entendió mis intenciones."
+                        },
+                        new
+                        {
+                            Id = 11,
+                            Activo = true,
+                            Codigo = "CAL_1",
+                            EscalaMax = (short)7,
+                            EscalaMin = (short)1,
+                            Instrumento = "CALIDEZ",
+                            Invertido = false,
+                            Orden = 11,
+                            TextoEs = "cálida"
+                        },
+                        new
+                        {
+                            Id = 12,
+                            Activo = true,
+                            Codigo = "CAL_2",
+                            EscalaMax = (short)7,
+                            EscalaMin = (short)1,
+                            Instrumento = "CALIDEZ",
+                            Invertido = false,
+                            Orden = 12,
+                            TextoEs = "amigable"
+                        },
+                        new
+                        {
+                            Id = 13,
+                            Activo = true,
+                            Codigo = "CAL_3",
+                            EscalaMax = (short)7,
+                            EscalaMin = (short)1,
+                            Instrumento = "CALIDEZ",
+                            Invertido = false,
+                            Orden = 13,
+                            TextoEs = "bien intencionada"
+                        },
+                        new
+                        {
+                            Id = 14,
+                            Activo = true,
+                            Codigo = "CAL_4",
+                            EscalaMax = (short)7,
+                            EscalaMin = (short)1,
+                            Instrumento = "CALIDEZ",
+                            Invertido = false,
+                            Orden = 14,
+                            TextoEs = "sincera"
+                        });
                 });
 
             modelBuilder.Entity("Makoto.Api.Models.RespuestaItem", b =>
@@ -450,6 +657,10 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("pistas_escuchadas");
 
+                    b.PrimitiveCollection<int[]>("RankingCondiciones")
+                        .HasColumnType("integer[]")
+                        .HasColumnName("ranking_condiciones");
+
                     b.Property<DateTime>("ReservadaHastaUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("reservada_hasta_utc");
@@ -479,9 +690,15 @@ namespace Makoto.Api.Migrations
 
             modelBuilder.Entity("Makoto.Api.Models.Evaluacion", b =>
                 {
+                    b.HasOne("Makoto.Api.Models.CondicionVocal", null)
+                        .WithMany()
+                        .HasForeignKey("CondicionVocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Makoto.Api.Models.SesionExperimental", "Sesion")
-                        .WithOne("Evaluacion")
-                        .HasForeignKey("Makoto.Api.Models.Evaluacion", "SesionId")
+                        .WithMany("Evaluaciones")
+                        .HasForeignKey("SesionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -548,7 +765,7 @@ namespace Makoto.Api.Migrations
                 {
                     b.Navigation("DatosParticipante");
 
-                    b.Navigation("Evaluacion");
+                    b.Navigation("Evaluaciones");
 
                     b.Navigation("Eventos");
                 });

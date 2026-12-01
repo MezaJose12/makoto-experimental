@@ -92,16 +92,44 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    // T2-08: ya no quedan endpoints 501. Los errores de validación también salen como ProblemDetails.
     [Fact]
-    public async Task EndpointsPendientes_Responden501_ConProblemDetails()
+    public async Task ErroresDeValidacion_SalenComoProblemDetails()
     {
-        // T2-10: /eventos ya está implementado; /participante sigue pendiente hasta T2-08
-        var response = await factory.CreateClient().PostAsync($"/api/sesiones/{Guid.NewGuid()}/participante",
-            new StringContent("""{"rangoEdad":"18-24","genero":"Otro","experienciaAsistentesVoz":"A veces"}""",
+        var response = await factory.CreateClient().PostAsync($"/api/sesiones/{Guid.NewGuid()}/finalizar",
+            new StringContent("""{"ranking":[],"edad":15,"genero":"x","experienciaVoz":9}""",
                 System.Text.Encoding.UTF8, "application/json"));
 
-        Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    // T2-08: el cuestionario de una voz se valida antes de tocar la base de datos
+    [Theory]
+    [InlineData("""{"generoPercibido":"Robot","tono":4,"naturalidad":4,"escuchaCompleta":true,"respuestas":[{"itemId":1,"valor":50}]}""")]
+    [InlineData("""{"generoPercibido":"Femenina","tono":9,"naturalidad":4,"escuchaCompleta":true,"respuestas":[{"itemId":1,"valor":50}]}""")]
+    [InlineData("""{"generoPercibido":"Femenina","tono":4,"naturalidad":0,"escuchaCompleta":true,"respuestas":[{"itemId":1,"valor":50}]}""")]
+    [InlineData("""{"generoPercibido":"Femenina","tono":4,"naturalidad":4,"respuestas":[{"itemId":1,"valor":50}]}""")]
+    [InlineData("""{"generoPercibido":"Femenina","tono":4,"naturalidad":4,"escuchaCompleta":true,"respuestas":[]}""")]
+    public async Task EvaluacionDeVoz_ConDatosInvalidos_Responde400(string cuerpo)
+    {
+        var response = await factory.CreateClient().PostAsync($"/api/sesiones/{Guid.NewGuid()}/pistas/1/evaluacion",
+            new StringContent(cuerpo, System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    // T2-08: menores de 18 y valores fuera de escala no se aceptan en el cierre
+    [Theory]
+    [InlineData("""{"ranking":[1,2],"edad":17,"genero":"Otro","experienciaVoz":3}""")]
+    [InlineData("""{"ranking":[1,2],"edad":20,"genero":"Robot","experienciaVoz":3}""")]
+    [InlineData("""{"ranking":[1,2],"edad":20,"genero":"Otro","experienciaVoz":6}""")]
+    public async Task Finalizar_ConDatosInvalidos_Responde400(string cuerpo)
+    {
+        var response = await factory.CreateClient().PostAsync($"/api/sesiones/{Guid.NewGuid()}/finalizar",
+            new StringContent(cuerpo, System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]

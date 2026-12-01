@@ -16,6 +16,11 @@ public class InstrumentoItemConfiguration : IEntityTypeConfiguration<Instrumento
         b.HasIndex(i => i.Codigo).IsUnique();
         b.Property(i => i.TextoEs).HasMaxLength(500).IsRequired();
         b.Property(i => i.Factor).HasMaxLength(50);
-        // Sin semilla: los ítems se cargan cuando la traducción de PETS esté validada (T1-14)
+        // T2-08 (D-06): siembra de PETS (10) y Calidez (4). Textos en Data/CatalogoInstrumentos.cs
+        b.HasData(CatalogoInstrumentos.Items.Select(i => new
+        {
+            i.Id, i.Instrumento, i.Codigo, i.TextoEs, i.Factor, i.EscalaMin, i.EscalaMax, i.Orden,
+            Invertido = false, Activo = true,
+        }));
     }
 }

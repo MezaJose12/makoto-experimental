@@ -70,12 +70,13 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
         // T2-07: devuelve también las pistas y cuántas escuchó, para continuar donde quedó
         var sesion = await db.Sesiones.AsNoTracking()
             .Where(s => s.Id == id)
-            .Select(s => new { s.Id, s.Estado, Total = s.OrdenCondiciones.Length, s.PistasEscuchadas, Evaluada = s.Evaluacion != null })
+            // T2-08: cuántas voces evaluó (para retomar en la evaluación pendiente o en la comparación final)
+            .Select(s => new { s.Id, s.Estado, Total = s.OrdenCondiciones.Length, s.PistasEscuchadas, Evaluadas = s.Evaluaciones.Count })
             .SingleOrDefaultAsync(ct);
 
         return sesion is null
             ? NotFound()
-            : new EstadoSesionResponse(sesion.Id, sesion.Estado, Pistas(sesion.Id, sesion.Total), sesion.PistasEscuchadas, sesion.Evaluada);
+            : new EstadoSesionResponse(sesion.Id, sesion.Estado, Pistas(sesion.Id, sesion.Total), sesion.PistasEscuchadas, sesion.Evaluadas);
     }
 
     /// <summary>Entrega el audio de la pista <paramref name="indice"/> (1, 2, …) de esta sesión.</summary>
@@ -91,7 +92,7 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
         // de ESTA sesión; el participante nunca ve qué condición es.
         var sesion = await db.Sesiones.AsNoTracking()
             .Where(s => s.Id == id)
-            .Select(s => new { s.Estado, s.OrdenCondiciones, s.PistasEscuchadas })
+            .Select(s => new { s.Estado, s.OrdenCondiciones, s.PistasEscuchadas, Evaluadas = s.Evaluaciones.Count })
             .SingleOrDefaultAsync(ct);
 
         if (sesion is null || indice < 1 || indice > sesion.OrdenCondiciones.Length)
@@ -101,6 +102,9 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
         // T2-07: reproducción en orden estricto: no se puede saltar a una voz posterior
         if (indice > sesion.PistasEscuchadas + 1)
             return Problem(title: "Pista bloqueada", detail: "Termine de escuchar la voz anterior.", statusCode: StatusCodes.Status409Conflict);
+        // T2-08: y la voz anterior debe estar evaluada (escuchar → evaluar → siguiente)
+        if (indice > sesion.Evaluadas + 1)
+            return Problem(title: "Pista bloqueada", detail: "Evalúe la voz anterior antes de escuchar la siguiente.", statusCode: StatusCodes.Status409Conflict);
 
         var condicionId = sesion.OrdenCondiciones[indice - 1];
         var condicion = await db.Condiciones.AsNoTracking()
@@ -138,6 +142,9 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
             return Problem(title: "Sesión cerrada", detail: "Esta sesión ya terminó o expiró.", statusCode: StatusCodes.Status409Conflict);
         if (indice > sesion.PistasEscuchadas + 1)
             return Problem(title: "Pista bloqueada", detail: "Termine de escuchar la voz anterior.", statusCode: StatusCodes.Status409Conflict);
+        // T2-08: no se puede terminar una voz si la anterior no se evaluó
+        if (indice > await db.Evaluaciones.CountAsync(e => e.SesionId == id, ct) + 1)
+            return Problem(title: "Pista bloqueada", detail: "Evalúe la voz anterior antes de escuchar la siguiente.", statusCode: StatusCodes.Status409Conflict);
 
         // Repetir el aviso de una pista ya terminada no cambia nada (el navegador puede reintentar)
         if (indice == sesion.PistasEscuchadas + 1)
@@ -173,12 +180,6 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
         }
         return NoContent();
     }
-
-    /// <summary>Guarda las covariables del participante.</summary>
-    [HttpPost("{id:guid}/participante")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public IActionResult Participante(Guid id, DatosParticipanteRequest request) => Pendiente("T2-08 · Back-end del Test");
 
     /// <summary>Registra un evento del reproductor (inicio, fin, repetición).</summary>
     [HttpPost("{id:guid}/eventos")]
@@ -226,15 +227,128 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
         return StatusCode(StatusCodes.Status201Created);
     }
 
-    /// <summary>Guarda el cuestionario y cierra la sesión.</summary>
-    [HttpPost("{id:guid}/evaluacion")]
-    [ProducesResponseType(StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public IActionResult Evaluacion(Guid id, EvaluacionRequest request) => Pendiente("T2-08 · Back-end del Test");
+    // ── T2-08 · Test (PETS · Calidez) ──
 
-    private ObjectResult Pendiente(string tarea) => Problem(
-        title: "Pendiente de implementar",
-        detail: $"Este endpoint ya forma parte del contrato y se implementa en {tarea}.",
-        statusCode: StatusCodes.Status501NotImplemented);
+    /// <summary>Ítems activos del Test (PETS y Calidez). La PWA baraja el orden de PETS en cada voz.</summary>
+    [HttpGet("instrumento")]
+    [ProducesResponseType<IReadOnlyList<InstrumentoItemResponse>>(StatusCodes.Status200OK)]
+    public async Task<IReadOnlyList<InstrumentoItemResponse>> Instrumento(CancellationToken ct) =>
+        await db.InstrumentoItems.AsNoTracking()
+            .Where(i => i.Activo)
+            .OrderBy(i => i.Orden)
+            .Select(i => new InstrumentoItemResponse(i.Id, i.Codigo, i.Instrumento, i.TextoEs, i.Factor, i.EscalaMin, i.EscalaMax))
+            .ToListAsync(ct);
+
+    /// <summary>Guarda el cuestionario de la voz <paramref name="indice"/> (después de escucharla completa).</summary>
+    [HttpPost("{id:guid}/pistas/{indice:int}/evaluacion")]
+    [ProducesResponseType<EvaluacionPistaResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> EvaluarPista(Guid id, int indice, EvaluacionPistaRequest request, CancellationToken ct)
+    {
+        var sesion = await db.Sesiones.SingleOrDefaultAsync(s => s.Id == id, ct);
+        if (sesion is null || indice < 1 || indice > sesion.OrdenCondiciones.Length)
+            return NotFound();
+        if (sesion.Estado is EstadoSesion.Completada or EstadoSesion.Expirada)
+            return Problem(title: "Sesión cerrada", detail: "Esta sesión ya terminó o expiró.", statusCode: StatusCodes.Status409Conflict);
+        // T2-08: solo se evalúa una voz escuchada completa, una sola vez y en orden
+        if (indice > sesion.PistasEscuchadas)
+            return Problem(title: "Voz sin escuchar", detail: "Escuche la voz completa antes de evaluarla.", statusCode: StatusCodes.Status409Conflict);
+        var evaluadas = await db.Evaluaciones.Where(e => e.SesionId == id).Select(e => e.Pista).ToListAsync(ct);
+        if (evaluadas.Contains(indice))
+            return Problem(title: "Voz ya evaluada", detail: "Esta voz ya tiene su cuestionario.", statusCode: StatusCodes.Status409Conflict);
+        if (indice != evaluadas.Count + 1)
+            return Problem(title: "Fuera de orden", detail: "Evalúe las voces en el orden en que las escuchó.", statusCode: StatusCodes.Status409Conflict);
+
+        // T2-08: exactamente un valor por cada ítem activo, dentro de su escala (PETS 0–100, Calidez 1–7)
+        var items = await db.InstrumentoItems.AsNoTracking().Where(i => i.Activo)
+            .ToDictionaryAsync(i => i.Id, i => new { i.EscalaMin, i.EscalaMax }, ct);
+        var ids = request.Respuestas.Select(r => r.ItemId).ToList();
+        if (ids.Count != ids.Distinct().Count() || !ids.ToHashSet().SetEquals(items.Keys))
+            return Problem(title: "Respuestas incompletas", detail: $"Responda los {items.Count} ítems del cuestionario, una vez cada uno.",
+                statusCode: StatusCodes.Status400BadRequest);
+        var fuera = request.Respuestas.FirstOrDefault(r => r.Valor < items[r.ItemId].EscalaMin || r.Valor > items[r.ItemId].EscalaMax);
+        if (fuera is not null)
+            return Problem(title: "Valor fuera de escala", detail: $"El ítem {fuera.ItemId} admite de {items[fuera.ItemId].EscalaMin} a {items[fuera.ItemId].EscalaMax}.",
+                statusCode: StatusCodes.Status400BadRequest);
+
+        var evaluacion = new Evaluacion
+        {
+            Id = Guid.CreateVersion7(),
+            SesionId = id,
+            Pista = indice,
+            CondicionVocalId = sesion.OrdenCondiciones[indice - 1],   // la voz real la decide el servidor
+            GeneroPercibido = request.GeneroPercibido,
+            Tono = request.Tono,
+            Naturalidad = request.Naturalidad,
+            EscuchaCompleta = request.EscuchaCompleta!.Value,
+            Comentario = string.IsNullOrWhiteSpace(request.Comentario) ? null : request.Comentario.Trim(),
+            EnviadaUtc = DateTime.UtcNow,
+        };
+        foreach (var r in request.Respuestas)
+            evaluacion.Respuestas.Add(new RespuestaItem { ItemId = r.ItemId, Valor = r.Valor });
+        db.Evaluaciones.Add(evaluacion);
+
+        // T2-08: el cuestionario también renueva la reserva (la sesión completa dura ~25 min)
+        var renovada = DateTime.UtcNow.AddMinutes(asignador.ReservaMinutos);
+        if (renovada > sesion.ReservadaHastaUtc)
+            sesion.ReservadaHastaUtc = renovada;
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Dos envíos simultáneos de la misma voz: el índice único (sesion_id, pista) deja pasar solo uno
+            return Problem(title: "Voz ya evaluada", detail: "Esta voz ya tiene su cuestionario.", statusCode: StatusCodes.Status409Conflict);
+        }
+        return StatusCode(StatusCodes.Status201Created, new EvaluacionPistaResponse(indice, sesion.OrdenCondiciones.Length));
+    }
+
+    /// <summary>Comparación final y datos anónimos: cierra la sesión y devuelve el código del participante.</summary>
+    [HttpPost("{id:guid}/finalizar")]
+    [ProducesResponseType<FinalizarResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Finalizar(Guid id, FinalizarRequest request, CancellationToken ct)
+    {
+        var sesion = await db.Sesiones.SingleOrDefaultAsync(s => s.Id == id, ct);
+        if (sesion is null)
+            return NotFound();
+        if (sesion.Estado is EstadoSesion.Completada or EstadoSesion.Expirada)
+            return Problem(title: "Sesión cerrada", detail: "Esta sesión ya terminó o expiró.", statusCode: StatusCodes.Status409Conflict);
+        var total = sesion.OrdenCondiciones.Length;
+        if (await db.Evaluaciones.CountAsync(e => e.SesionId == id, ct) != total)
+            return Problem(title: "Faltan voces por evaluar", detail: $"Evalúe las {total} voces antes de la comparación final.",
+                statusCode: StatusCodes.Status409Conflict);
+        // T2-08: el ranking debe contener cada voz exactamente una vez (permutación de 1..n)
+        if (!request.Ranking.Order().SequenceEqual(Enumerable.Range(1, total)))
+            return Problem(title: "Ranking inválido", detail: $"Ordene las {total} voces, cada una una sola vez.",
+                statusCode: StatusCodes.Status400BadRequest);
+
+        db.DatosParticipantes.Add(new DatosParticipante
+        {
+            SesionId = id,
+            Edad = request.Edad,
+            Genero = request.Genero,
+            ExperienciaVoz = request.ExperienciaVoz,
+            Observaciones = string.IsNullOrWhiteSpace(request.Observaciones) ? null : request.Observaciones.Trim(),
+        });
+        // T2-08: el ranking se guarda con los ids de las voces (no con posiciones), listo para el análisis
+        sesion.RankingCondiciones = request.Ranking.Select(k => sesion.OrdenCondiciones[k - 1]).ToArray();
+        sesion.Estado = EstadoSesion.Completada;
+        sesion.FinUtc = DateTime.UtcNow;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            return Problem(title: "Sesión cerrada", detail: "Esta sesión ya se finalizó.", statusCode: StatusCodes.Status409Conflict);
+        }
+        return Ok(new FinalizarResponse(sesion.CodigoParticipante));
+    }
 }

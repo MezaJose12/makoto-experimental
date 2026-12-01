@@ -3,7 +3,7 @@
 Qué hace cada carpeta y cada archivo, a qué tarea pertenece y en qué estado está.
 **Mantener actualizado:** cada tarea que agregue, mueva o borre un archivo actualiza este mapa en el mismo commit.
 
-Estado al 01/12/2026, después de T2-10 · Telemetría (y D-15 · Voice Studio).
+Estado al 01/12/2026, después de T2-08 · Test y T2-10 · Telemetría (y D-15 · Voice Studio).
 
 Leyenda de estado:
 - ✅ terminado
@@ -55,14 +55,14 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 
 | Archivo | Qué hace | Tarea |
 | --- | --- | --- |
-| `SesionContracts.cs` | Solicitudes y respuestas del estudiante: `IniciarSesionRequest`, `PistaResponse` («Voz k» y URL, sin revelar la condición), `IniciarSesionResponse`, `EstadoSesionResponse` y los contratos pendientes de participante, eventos y evaluación | T2-02, T2-07 ✅ · evaluación ⏳ T2-08 |
+| `SesionContracts.cs` | Solicitudes y respuestas del estudiante: inicio, `PistaResponse` («Voz k» y URL, sin revelar la condición), estado (`PistasEscuchadas`, `PistasEvaluadas`), eventos, `InstrumentoItemResponse`, `EvaluacionPistaRequest` y `FinalizarRequest/Response` | T2-02, T2-07, T2-08, T2-10 ✅ |
 | `AdminContracts.cs` | `CondicionResponse` y `CuotaResponse` del Dashboard | T2-02 ✅ |
 
 ### `Controllers/`
 
 | Archivo | Qué hace | Tarea |
 | --- | --- | --- |
-| `SesionesController.cs` | Endpoints públicos:<br>· `POST /api/sesiones` (consentimiento → orden de voces);<br>· `GET /{id}` (para retomar);<br>· `GET /{id}/pistas/{k}/audio` (MP3 de la posición k, bloqueado hasta terminar la anterior);<br>· `POST /{id}/pistas/{k}/fin` (desbloquea la siguiente y renueva la reserva).<br>· `POST /{id}/eventos` (telemetría con validación y tope de 1000 por sesión);<br>· en `/fin` registra `PistaVerificada` (tiempo real con el reloj del servidor contra la duración certificada).<br>`participante` y `evaluacion` responden 501 | T2-05, T2-07, T2-10 ✅ · resto ⏳ T2-08 |
+| `SesionesController.cs` | Endpoints públicos:<br>· `POST /api/sesiones` (consentimiento → orden de voces);<br>· `GET /{id}` (para retomar);<br>· `GET /{id}/pistas/{k}/audio` (MP3 de la posición k, bloqueado hasta terminar la anterior);<br>· `POST /{id}/pistas/{k}/fin` (desbloquea la siguiente y renueva la reserva).<br>· `POST /{id}/eventos` (telemetría con validación y tope de 1000 por sesión);<br>· en `/fin` registra `PistaVerificada` (tiempo real con el reloj del servidor contra la duración certificada).<br>· T2-08: `GET /instrumento`, `POST /{id}/pistas/{k}/evaluacion` (una vez por voz, en orden, completa) y `POST /{id}/finalizar` (ranking y datos; cierra la sesión). Audio y fin exigen la evaluación de la voz anterior | T2-05, T2-07, T2-08, T2-10 ✅ |
 | `AdminController.cs` | `GET /api/admin/condiciones`, `GET /api/admin/cuotas` (por voz escuchada primero) y `GET /api/admin/telemetria` (resumen por sesión y línea de tiempo, T2-10), con la cabecera `X-Admin-Key` y el límite de 30 solicitudes por minuto | T2-02, T2-18 ✅ · login 🟡 T2-20 |
 
 ### `Data/` · acceso a datos (EF Core)
@@ -72,6 +72,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `MakotoDbContext.cs` | 8 tablas, enums como texto y columnas en snake_case | T2-02 ✅ |
 | `MakotoDbContextFactory.cs` | Solo para `dotnet ef migrations add`; no se conecta a ninguna base | T2-02 ✅ |
 | `ConnectionStringResolver.cs` | Convierte la URI de Neon (`postgresql://…`) a cadena Npgsql con SSL | T2-02 ✅ |
+| `CatalogoInstrumentos.cs` | Los 14 ítems sembrados (PETS ER/UT 0–100 y Calidez 1–7) | T2-08 ✅ |
 | `CatalogoCondiciones.cs` | Las 6 celdas 2×3 sembradas (código, género, nivel, F0 objetivo, archivo MP3) | T2-02, T2-03 ✅ |
 | `CertificacionAudios.cs` | Lee `certificados/certificacion.json` y verifica que cada MP3 exista y su SHA-256 coincida | T2-04 ✅ |
 | `SincronizadorCertificacion.cs` | Al arrancar, copia a `condiciones_vocales` el F0 medido, la duración, la huella y la voz de las celdas válidas. Escribe en el log «Audios certificados: X de 6» | T2-04 ✅ |
@@ -83,6 +84,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | --- | --- | --- |
 | `20261124193125_ModeloInicial(.Designer).cs` | Crea las 8 tablas y siembra las 6 condiciones | T2-02 ✅ |
 | `20261126193140_OrdenIntraSujeto(.Designer).cs` | Agrega `orden_condiciones integer[]`, `fila_orden`, `pistas_escuchadas` y un índice | T2-07 ✅ |
+| `…_TestPorVoz(.Designer).cs` | Evaluación por voz, datos del participante numéricos, ranking y siembra de los 14 ítems | T2-08 (generar con `dotnet ef`) |
 | `…_TelemetriaPorPista(.Designer).cs` | Agrega `pista`, `posicion_seg`, `cliente_utc` y `valida` a `eventos_telemetria` | T2-10 (generar con `dotnet ef`) |
 | `MakotoDbContextModelSnapshot.cs` | Foto del modelo actual que usa EF para calcular la próxima migración | — |
 
@@ -91,11 +93,11 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | Archivo | Tabla | Notas | Tarea |
 | --- | --- | --- | --- |
 | `CondicionVocal.cs` | `condiciones_vocales` | Una voz: género, nivel, F0 objetivo y medido, archivo, SHA-256 | T2-02 ✅ · D-16 la volverá dinámica |
-| `SesionExperimental.cs` | `sesiones_experimentales` | Participación anónima: código `MK-…`, consentimiento, estado, reserva, **orden de voces**, fila del cuadrado latino, pistas escuchadas. `CondicionVocalId` = primera voz | T2-02, T2-07 ✅ |
-| `DatosParticipante.cs` | `datos_participante` | Covariables (edad, género, experiencia con asistentes) | ⏳ T2-08 |
-| `Evaluacion.cs` | `evaluaciones` | Chequeos de manipulación y naturalidad. **Hoy es una por sesión; T2-08 la pasa a una por voz** | ⏳ T2-08 |
-| `InstrumentoItem.cs` | `instrumento_items` | Ítems de PETS y Calidez | ⏳ T2-08 |
-| `RespuestaItem.cs` | `respuestas_item` | Respuesta a cada ítem | ⏳ T2-08 |
+| `SesionExperimental.cs` | `sesiones_experimentales` | Participación anónima: código `MK-…`, consentimiento, estado, reserva, **orden de voces**, fila del cuadrado latino, pistas escuchadas, **ranking final** (`ranking_condiciones`). `CondicionVocalId` = primera voz | T2-02, T2-07, T2-08 ✅ |
+| `DatosParticipante.cs` | `datos_participante` | Edad (18–99), género, experiencia con asistentes de voz (1–5) y observaciones finales | T2-08 ✅ |
+| `Evaluacion.cs` | `evaluaciones` | **Una por voz**: pista, voz evaluada (la decide el servidor), género y tono percibidos, naturalidad, escucha completa, comentario | T2-08 ✅ |
+| `InstrumentoItem.cs` | `instrumento_items` | Ítems de PETS y Calidez (sembrados) | T2-08 ✅ |
+| `RespuestaItem.cs` | `respuestas_item` | Respuesta a cada ítem (validada contra la escala del ítem) | T2-08 ✅ |
 | `EventoTelemetria.cs` | `eventos_telemetria` | Evento del reproductor o del servidor: tipo, pista, posición, latencia, reloj del servidor y del navegador, `valida` (en `PistaVerificada`) y detalles en jsonb | T2-10 ✅ |
 | `Administrador.cs` | `administradores` | Usuario del panel | ⏳ T2-20 |
 | `Enums.cs` | — | `GeneroVocal`, `NivelFrecuencia`, `EstadoSesion` y `TipoEvento` (14 eventos, máx. 20 caracteres) | T2-02, T2-10 ✅ |
@@ -115,6 +117,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | --- | --- | --- |
 | `ApiTests.cs` | `/health`, OpenAPI oculto, CORS, clave del panel (401), 501, validación (400), consentimiento (400), código del estudio (403) y cabeceras de seguridad | T2-02, T2-05, T2-18 ✅ |
 | `AsignadorCondicionesTests.cs` | Elección de la opción menos ocupada, empates, 600 asignaciones → 100 cada una, formato del código | T2-05 ✅ |
+| `CatalogoInstrumentosTests.cs` | 10 PETS (6 ER, 4 UT, 0–100), 4 Calidez (1–7, sin masculino), ids y códigos únicos | T2-08 ✅ |
 | `TelemetriaTests.cs` | Los 14 tipos de evento caben en `varchar(20)` y existen los eventos clave | T2-10 ✅ |
 | `CuadradoLatinoTests.cs` | Permutaciones, equilibrio por posición y por pares, 6 filas con primeras voces distintas | T2-07 ✅ |
 | `CatalogoCondicionesTests.cs` | 6 celdas, ningún F0 en la banda ambigua de 145–165 Hz, nombres de columna | T2-02 ✅ |
@@ -137,11 +140,14 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `src/App.jsx` | Barra «Makoto · Estudio de voz y empatía» y rutas: `/` Experimento, `/test`, `/admin` | T2-02, T2-07 ✅ |
 | `src/index.css` | Colores (los mismos tokens del Figma), tarjetas, burbujas, barra de progreso y reproductor. Modo oscuro | T2-02, T2-07 ✅ |
 | `src/services/api.js` | **Único** lugar que llama a la API: `sesiones.iniciar`, `obtener`, `finPista`, `telemetria.enviar` (con `keepalive`, sin errores visibles), `urlApi`, `admin.*` y `ApiError` (ProblemDetails) | T2-02, T2-07, T2-10 ✅ |
-| `src/modules/experimento/ExperimentoView.jsx` | Flujo del participante (Figma P1–P3):<br>1. consentimiento;<br>2. prueba de audio (tono Web Audio) y situación;<br>3. escucha de cada voz;<br>4. evaluación (aviso hasta T2-08);<br>5. fin.<br>Retoma la sesión de la pestaña. Lee `?codigo=` | T2-07 ✅ · P4–P6 ⏳ T2-08 |
+| `src/modules/experimento/ExperimentoView.jsx` | Flujo del participante (Figma P1–P6; T2-08 agrega P4–P6):<br>1. consentimiento;<br>2. prueba de audio (tono Web Audio) y situación;<br>3. escucha de cada voz;<br>4. evaluación (aviso hasta T2-08);<br>5. fin.<br>Retoma la sesión de la pestaña. Lee `?codigo=` | T2-07 ✅ · P4–P6 ⏳ T2-08 |
 | `src/modules/experimento/ReproductorBloqueado.jsx` | Sin controles nativos; impide adelantar y cambiar la velocidad; quita los controles de la pantalla de bloqueo; avisa al terminar. T2-10: informa inicio con latencia, pausas, reanudaciones, fin, intentos bloqueados, cortes y errores (`onEvento`) | T2-07, T2-10 ✅ |
 | `src/modules/experimento/consentimiento.js` | Texto del consentimiento `v2` (varias voces, anónimo, uso estadístico, sin divulgación, mayores de 18) | D-07 ✅ |
 | `src/modules/experimento/estimulo.js` | Mensaje del estudiante (`ESCENARIO`) que se muestra en pantalla | D-05 ✅ |
-| `src/modules/test/TestView.jsx` | Marcador de posición del Test | ⏳ T2-08 |
+| `src/modules/experimento/EvaluacionVoz.jsx` | P4: PETS barajado por voz, Calidez, chequeos y comentario; valida que todo esté respondido; emite `TestSubmit` | T2-08 ✅ |
+| `src/modules/experimento/ComparacionFinal.jsx` | P5: ranking con ↑ ↓ y 5 s de cada voz, observaciones, edad, género y experiencia | T2-08 ✅ |
+| `src/modules/experimento/Escalas.jsx`, `opcionesTest.js` | Controles accesibles: deslizador 0–100 que empieza sin responder y opciones en fila (Likert 1–7) | T2-08 ✅ |
+| `src/modules/test/TestView.jsx` | Marcador de posición de la ruta `/test` (el Test vive ahora dentro del flujo del Experimento) | 🧊 |
 | `src/modules/dashboard/DashboardView.jsx` | Panel actual: clave temporal y tablas de cuotas y condiciones. Se rehace con las 4 tarjetas del Figma | 🟡 T2-12, T2-20, D-16 |
 
 ## `datos/audios`
@@ -166,6 +172,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `audio-pipeline/README.md` | Cómo usar el pipeline | T2-03 ✅ |
 | `revision/prueba-asignador.ps1` | N sesiones simultáneas, balance de cuotas, descarga del audio de la pista 1 y un evento de telemetría | T2-06, T2-07, T2-10 ✅ |
 | `revision/limpiar-pruebas.sql` | Borra las sesiones de prueba (`prueba-rev-tec-03`, `ci`) | T2-06 ✅ |
+| `revision/resultados.sql` | Resultados en formato largo (participante × voz): PETS-ER, PETS-UT, total, Calidez, chequeos, ranking y covariables; solo voces verificadas | T2-08 ✅ |
 | `revision/telemetria.sql` | Consultas de telemetría: resumen por sesión, pistas no válidas y línea de tiempo | T2-10 ✅ |
 | `verificar.ps1` | Reemplaza a la CI:<br>1. secretos;<br>2. `dotnet test`;<br>3. lint y compilación de la PWA;<br>4. `pytest`;<br>5. Docker Compose desde cero con 60 sesiones simultáneas;<br>6. imagen de Render | D-14 ✅ |
 
@@ -205,7 +212,6 @@ Diseño de interfaces: Figma «Makoto · Interfaces», https://www.figma.com/des
 
 | Tarea | Archivos que se tocarán |
 | --- | --- |
-| T2-08 Test | `Evaluacion` pasa a una por voz (migración nueva), siembra de `instrumento_items`; `SesionesController` (participante, evaluación, comparación); `TestView` → componentes P4 y P5 en `experimento/` |
 | T2-12 y T2-20 Panel | `DashboardView` → A0 y A1 con las tarjetas; `Administrador` y login JWT; exportación CSV |
 | D-15 Integración de la clonación (A5) | `Modulo_Extraccion/VoiceStudioClient.cs` → `Services/`, nuevo controlador de clonación en el panel, pantalla A5 y servicio en `docker-compose` |
 | D-16 Generación automática | `tools/audio-pipeline` al servidor (Python en `Dockerfile.render`), audios en Neon, `CondicionVocal` dinámica, pantallas A2–A4 |

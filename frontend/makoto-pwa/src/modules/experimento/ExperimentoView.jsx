@@ -5,6 +5,9 @@ import { CONSENTIMIENTO, VERSION_CONSENTIMIENTO } from './consentimiento.js'
 // D-05: mensaje del estudiante que se muestra en pantalla
 import { ESCENARIO } from './estimulo.js'
 import ReproductorBloqueado from './ReproductorBloqueado.jsx'
+// T2-08: Test por voz (P4) y comparación final con datos anónimos (P5)
+import EvaluacionVoz from './EvaluacionVoz.jsx'
+import ComparacionFinal from './ComparacionFinal.jsx'
 
 // T2-18: el código del estudio llega en el enlace del laboratorio (?codigo=XXXX), nunca en el código de la PWA
 const leerCodigoAcceso = () => new URLSearchParams(window.location.search).get('codigo') ?? undefined
@@ -13,6 +16,8 @@ const leerCodigoAcceso = () => new URLSearchParams(window.location.search).get('
 const CLAVE_SESION = 'makoto.sesion'
 const guardarSesion = (id) => { try { sessionStorage.setItem(CLAVE_SESION, id) } catch { /* modo privado */ } }
 const leerSesion = () => { try { return sessionStorage.getItem(CLAVE_SESION) } catch { return null } }
+// T2-08: al terminar, la pestaña queda libre para un nuevo participante
+const olvidarSesion = () => { try { sessionStorage.removeItem(CLAVE_SESION) } catch { /* modo privado */ } }
 
 // T2-07: tono de 1 s generado en el navegador para ajustar el volumen (no descarga ningún archivo)
 function tonoDePrueba() {
@@ -63,6 +68,19 @@ export default function ExperimentoView() {
   const [terminada, setTerminada] = useState(false)
   const [error, setError] = useState(null)
   const [ocupado, setOcupado] = useState(false)
+  const [items, setItems] = useState(null)      // T2-08: ítems de PETS y Calidez (se cargan una vez)
+  const [codigo, setCodigo] = useState(null)    // T2-08: código anónimo que se muestra al final (P6)
+
+  // T2-08: el cuestionario se descarga mientras el participante escucha, para no esperar al evaluar
+  useEffect(() => {
+    if (!sesion || items) return
+    sesiones.instrumento().then(setItems).catch((e) => setError(`No se pudo cargar el cuestionario: ${e.message}`))
+  }, [sesion, items])
+
+  // T2-08: cada cuestionario abierto queda en la telemetría (TestStart); el envío registra TestSubmit
+  useEffect(() => {
+    if (paso === 'evaluacion' && sesion) telemetria.enviar(sesion.sesionId, 'TestStart', { pista: actual })
+  }, [paso, sesion, actual])
 
   // T2-10: si el estudiante cambia de pestaña o de app mientras escucha una voz, queda registrado
   useEffect(() => {
@@ -82,8 +100,10 @@ export default function ExperimentoView() {
         if (s.estado === 'Completada' || s.estado === 'Expirada') { setPaso('consentimiento'); return }
         setSesion(s)
         const total = s.pistas.length
-        if (s.pistasEscuchadas >= total) { setActual(total); setPaso('fin') }
-        else { setActual(s.pistasEscuchadas + 1); setPaso(s.pistasEscuchadas === 0 ? 'preparacion' : 'escucha') }
+        // T2-08: retoma en el punto exacto: evaluación pendiente, siguiente voz o comparación final
+        if (s.pistasEvaluadas >= total) { setActual(total); setPaso('fin') }
+        else if (s.pistasEscuchadas > s.pistasEvaluadas) { setActual(s.pistasEvaluadas + 1); setPaso('evaluacion') }
+        else { setActual(s.pistasEvaluadas + 1); setPaso(s.pistasEscuchadas === 0 ? 'preparacion' : 'escucha') }
       })
       .catch(() => setPaso('consentimiento'))
   }, [])
@@ -183,23 +203,30 @@ export default function ExperimentoView() {
     </div>
   )
 
-  // ── P4 · Evaluación de la voz k (el cuestionario PETS · Calidez llega en T2-08) ──
+  // ── P4 · Evaluación de la voz k (T2-08) ──
   if (paso === 'evaluacion') return (
     <div className="pila">
       <Progreso pistas={sesion.pistas} actual={actual} evaluando />
-      <section className="tarjeta">
-        <h1>¿Qué te pareció la {pista.etiqueta}?</h1>
-        <p className="aviso">Aquí irá el cuestionario PETS y Calidez de esta voz (T2-08).</p>
-        <button onClick={siguiente}>{actual >= total ? 'Ir a la comparación final' : 'Siguiente voz'}</button>
-      </section>
+      {items
+        ? <EvaluacionVoz key={actual} sesionId={sesion.sesionId} pista={pista} total={total} items={items} onEnviada={siguiente} />
+        : <p className="nota centro">Cargando el cuestionario…</p>}
+      <MensajeError texto={error} />
     </div>
   )
 
-  // ── P5–P6 · Comparación final y cierre (T2-08) ──
+  // ── P5 · Comparación final y datos anónimos (T2-08) ──
+  if (paso === 'fin') return (
+    <ComparacionFinal sesionId={sesion.sesionId} pistas={sesion.pistas}
+      onTerminada={(c) => { olvidarSesion(); setCodigo(c); setPaso('gracias') }} />
+  )
+
+  // ── P6 · Gracias (T2-08) ──
   return (
     <section className="tarjeta">
-      <h1>Escuchaste las {total} voces</h1>
-      <p className="nota">La comparación final y tus datos anónimos se agregan en T2-08.</p>
+      <h1>¡Gracias por participar!</h1>
+      <p className="nota">Tus respuestas se guardaron de forma anónima. Tu código de participación es:</p>
+      <p className="codigo">{codigo}</p>
+      <p className="nota">Si el estrés académico te está afectando, Bienestar Estudiantil de tu universidad puede escucharte y orientarte.</p>
     </section>
   )
 }

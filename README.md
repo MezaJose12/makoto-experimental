@@ -83,15 +83,16 @@ Tablas (snake_case): `condiciones_vocales`, `sesiones_experimentales`, `datos_pa
 | `GET /api/sesiones/{id}` | Experimento y Test | Implementado · pistas y cuántas escuchó (para retomar al recargar) |
 | `GET /api/sesiones/{id}/pistas/{indice}/audio` | Reproductor | Implementado (T2-07) · MP3 de la voz en esa posición; solo la siguiente a las ya escuchadas |
 | `POST /api/sesiones/{id}/pistas/{indice}/fin` | Reproductor | Implementado (T2-07) · la pista terminó: desbloquea la siguiente y renueva la reserva |
-| `POST /api/sesiones/{id}/participante` | Test | Contrato · T2-08 |
 | `POST /api/sesiones/{id}/eventos` | Reproductor | Implementado (T2-10) · telemetría: inicio con latencia, pausas, fin, adelantar o velocidad bloqueados, cortes, salidas de la página |
-| `POST /api/sesiones/{id}/evaluacion` | Test | Contrato · T2-08 |
+| `GET /api/sesiones/instrumento` | Test | Implementado (T2-08) · ítems de PETS (10) y Calidez (4) |
+| `POST /api/sesiones/{id}/pistas/{indice}/evaluacion` | Test | Implementado (T2-08) · cuestionario de una voz (solo escuchada completa, una vez, en orden) |
+| `POST /api/sesiones/{id}/finalizar` | Test | Implementado (T2-08) · ranking de voces, edad, género, experiencia y observaciones; cierra la sesión y devuelve el código |
 | `GET /api/admin/condiciones` | Dashboard | Implementado · cabecera `X-Admin-Key` |
 | `GET /api/admin/cuotas` | Dashboard | Implementado · cabecera `X-Admin-Key` |
 | `GET /api/admin/telemetria` | Dashboard | Implementado (T2-10) · resumen por sesión: pistas escuchadas y verificadas, intentos, salidas, latencia |
 | `GET /api/admin/telemetria/{sesionId}` | Dashboard | Implementado (T2-10) · línea de tiempo de una sesión |
 
-Los endpoints pendientes responden `501` con un ProblemDetails que indica la tarea.
+Desde T2-08 no quedan endpoints pendientes (`501`). Todos los errores se devuelven como ProblemDetails (`application/problem+json`).
 
 Respuestas de `POST /api/sesiones`:
 - `201` con `sesionId`, `estado`, `pistas` (`indice`, `etiqueta` «Voz k», `audioUrl`) y `pistasEscuchadas`;
@@ -269,6 +270,38 @@ git log -p --all | Select-String -Pattern "npg_|neon\.tech|ClaveTemporal=|PASSWO
 ```
 
 Solo deben aparecer valores de ejemplo (`cambie_esta_clave…`) o vacíos.
+
+## Test por voz y comparación final (T2-08)
+
+Pantallas P4–P6 del Figma, ítems de `docs/instrumentos.md`:
+
+| Pantalla | Qué responde el participante | Componente |
+| --- | --- | --- |
+| **P4 · después de cada voz** | PETS (10 deslizadores de 0 a 100, **orden aleatorio en cada voz**), Calidez (4 ítems de 1 a 7), género y tono percibidos, naturalidad, «¿escuchaste completo?» y comentario opcional | `EvaluacionVoz.jsx` |
+| **P5 · al final** | Ranking de las voces (↑ ↓, con 5 s de cada una para recordarlas), observaciones, edad (18–99), género y experiencia con asistentes de voz | `ComparacionFinal.jsx` |
+| **P6** | Código anónimo `MK-…` y recurso de Bienestar Estudiantil | `ExperimentoView.jsx` |
+
+Reglas que aplica el servidor:
+- Orden estricto: **escuchar → evaluar → siguiente voz**. No se entrega el audio de la voz k+1 sin la evaluación de la voz k (`409`).
+- Cada voz se evalúa **una sola vez** (índice único `sesion_id, pista`) y solo si se escuchó completa.
+- Todas las respuestas son obligatorias, una por ítem activo y dentro de su escala (`400`).
+- La **voz evaluada la decide el servidor** (`condicion_vocal_id`) según el orden de la sesión; el navegador solo conoce «Voz k».
+- `finalizar` exige las n voces evaluadas y un ranking con cada voz exactamente una vez. Guarda el ranking como ids de voz (`ranking_condiciones`), cierra la sesión y libera la pestaña.
+- Si el estudiante recarga la página, retoma en la evaluación pendiente, la siguiente voz o la comparación final.
+
+En la telemetría quedan `TestStart` y `TestSubmit`, este último con el orden en que se mostraron los ítems de PETS y el tiempo de respuesta.
+
+**Resultados en formato largo** (una fila por participante y voz, con PETS-ER, PETS-UT, PETS total, Calidez, chequeos, puesto en el ranking y covariables), solo de voces verificadas como escuchadas: `tools/revision/resultados.sql`.
+
+Migración de este cambio:
+- `evaluaciones`: una por voz, con `pista`, `condicion_vocal_id`, `tono` (1–7), `escucha_completa` y `comentario`;
+- `datos_participante`: `edad`, `experiencia_voz` y `observaciones`;
+- `sesiones_experimentales.ranking_condiciones`;
+- siembra de los 14 ítems.
+
+```bash
+dotnet ef migrations add TestPorVoz --project backend/Makoto.Api
+```
 
 ## Telemetría (T2-10 · REV-TEC 05)
 
@@ -472,6 +505,9 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 | Tras actualizar a T2-10, `column e.pista does not exist` | Falta la migración: `dotnet ef migrations add TelemetriaPorPista --project backend/Makoto.Api` |
 | La telemetría muestra `pistasVerificadas` menor que `pistasEscuchadas` | Alguna pista terminó antes de su duración (p. ej. se llamó a `/fin` sin escuchar o el reloj del servidor cambió). Revise la consulta 2 de `tools/revision/telemetria.sql` |
 | `docker compose build` tarda mucho o dice «transferring context» de varios GB | Algo pesado entró al contexto de Docker. `.dockerignore` ya excluye `Modulo_Extraccion` (venv y modelos de Voice Studio); revise que no haya otra carpeta grande nueva |
+| Tras actualizar a T2-08, `column e.pista does not exist` en `evaluaciones` o `relation … instrumento_items` vacía | Falta la migración: `dotnet ef migrations add TestPorVoz --project backend/Makoto.Api` |
+| `409 Pista bloqueada · Evalúe la voz anterior` | Es lo esperado: la voz siguiente se desbloquea al enviar el cuestionario de la anterior |
+| El Test dice «Faltan N respuestas (marcadas en amarillo)» | Cada deslizador hay que moverlo o tocarlo al menos una vez (empieza «sin responder» para no sesgar hacia 50) |
 | La pestaña Actions de GitHub no ejecuta nada | Actions está deshabilitado en la cuenta universitaria (D-14). Use `tools\verificar.ps1`. |
 | `verificar.ps1`: «El puerto 8080 está en uso» | Detenga su entorno con `docker compose stop` y repita. |
 | `git commit`: «pre-commit: … puede contener secretos» | El hook detectó un `.env` o una contraseña. Quítelo del commit (`git restore --staged <archivo>`) y guarde el valor solo en `.env` o en Render. |
@@ -508,3 +544,12 @@ Para la revisión con el Tutor 2, la misma verificación contra Neon: ver [docs/
 - [ ] Adelantar, cambiar la velocidad y cambiar de pestaña quedan contados.
 - [ ] `dotnet test` en verde (incluye `Eventos_ConDatosInvalidos_Responde400` y `TelemetriaTests`).
 - [ ] `tools\verificar.ps1` en verde (el paso 5 comprueba la telemetría).
+
+## Verificación de T2-08 (Test)
+
+- [ ] Migración `TestPorVoz` aplicada: `instrumento_items` tiene 14 filas (10 PETS y 4 Calidez).
+- [ ] Flujo completo: voz → cuestionario → voz… → comparación → código `MK-…`.
+- [ ] No se puede enviar el cuestionario incompleto ni escuchar la voz siguiente sin evaluar la anterior.
+- [ ] Al recargar en mitad del Test se retoma en el mismo punto.
+- [ ] `tools/revision/resultados.sql` devuelve una fila por voz con PETS y Calidez.
+- [ ] `dotnet test` en verde (`EvaluacionDeVoz_…`, `Finalizar_…`, `CatalogoInstrumentosTests`).

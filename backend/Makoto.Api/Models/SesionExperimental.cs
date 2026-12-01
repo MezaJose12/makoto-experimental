@@ -27,6 +27,9 @@ public class SesionExperimental
 
     public CondicionVocal CondicionVocal { get; set; } = null!;
     public DatosParticipante? DatosParticipante { get; set; }
-    public Evaluacion? Evaluacion { get; set; }
+    // T2-08: una evaluación por voz (antes una por sesión)
+    public ICollection<Evaluacion> Evaluaciones { get; set; } = new List<Evaluacion>();
+    // T2-08: ids de las voces ordenadas de la que más empatía transmitió a la que menos (comparación final)
+    public int[]? RankingCondiciones { get; set; }
     public ICollection<EventoTelemetria> Eventos { get; set; } = new List<EventoTelemetria>();
 }

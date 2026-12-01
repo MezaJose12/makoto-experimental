@@ -28,6 +28,11 @@ export const sesiones = {
   obtener: (id) => request(`/api/sesiones/${id}`),
   // T2-07: avisa que la pista terminó; el servidor desbloquea la siguiente
   finPista: (id, indice) => request(`/api/sesiones/${id}/pistas/${indice}/fin`, { method: 'POST' }),
+  // T2-08: Test (PETS · Calidez) por voz y cierre con la comparación final
+  instrumento: () => request('/api/sesiones/instrumento'),
+  evaluarPista: (id, indice, evaluacion) =>
+    request(`/api/sesiones/${id}/pistas/${indice}/evaluacion`, { method: 'POST', body: evaluacion }),
+  finalizar: (id, cierre) => request(`/api/sesiones/${id}/finalizar`, { method: 'POST', body: cierre }),
 }
 
 // T2-10: telemetría. Nunca interrumpe al participante: si falla la red, el evento se pierde en silencio.
