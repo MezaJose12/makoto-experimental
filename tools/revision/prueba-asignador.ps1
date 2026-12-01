@@ -8,6 +8,7 @@ Qué hace:
   3. Vuelve a leer las cuotas y comprueba que no hubo colisiones: todas las solicitudes
      crearon sesión y las celdas quedan balanceadas (diferencia máxima de 1 si partían balanceadas).
   4. Descarga el audio de una de las sesiones y comprueba que llega como audio/mpeg.
+  5. T2-10: envía un evento de telemetría y comprueba que aparece en /api/admin/telemetria.
 
 Las sesiones se crean con consentimientoVersion = "prueba-rev-tec-03" para poder borrarlas
 después con tools/revision/limpiar-pruebas.sql.
@@ -102,6 +103,15 @@ if ($primera) {
     $bytes = $audio.Content.ReadAsByteArrayAsync().Result.Length
     Write-Host ("Audio de la sesión {0}: HTTP {1}, {2}, {3:N0} bytes" -f $sesion.sesionId, [int]$audio.StatusCode, $tipo, $bytes)
     if ($tipo -ne "audio/mpeg") { Write-Host "FALLO: el audio no llegó como audio/mpeg." -ForegroundColor Red; $ok = $false }
+
+    # T2-10: la telemetría acepta un evento de la sesión y el panel lo muestra en el resumen
+    $evento = @{ tipo = "AudioStart"; pista = 1; latenciaMs = 120; posicionSeg = 0 } | ConvertTo-Json -Compress
+    $cuerpoEvento = New-Object System.Net.Http.StringContent($evento, [Text.Encoding]::UTF8, "application/json")
+    $respEvento = $cliente.PostAsync("$Api/api/sesiones/$($sesion.sesionId)/eventos", $cuerpoEvento).Result
+    $resumen = @(Invoke-RestMethod -Uri "$Api/api/admin/telemetria" -Headers $cabeceraAdmin | ForEach-Object { $_ })
+    $fila = $resumen | Where-Object { $_.sesionId -eq $sesion.sesionId }
+    Write-Host ("Telemetría: POST evento → HTTP {0}; eventos de la sesión en el panel: {1}" -f [int]$respEvento.StatusCode, $fila.eventos)
+    if ([int]$respEvento.StatusCode -ne 201 -or $fila.eventos -lt 1) { Write-Host "FALLO: la telemetría no registró el evento." -ForegroundColor Red; $ok = $false }
 }
 $cliente.Dispose()
 

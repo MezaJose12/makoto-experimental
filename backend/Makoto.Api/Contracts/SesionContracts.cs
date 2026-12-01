@@ -28,10 +28,15 @@ public sealed record DatosParticipanteRequest(
     [Required, StringLength(30)] string Genero,
     [Required, StringLength(30)] string ExperienciaAsistentesVoz);
 
-/// <summary>POST /api/sesiones/{id}/eventos · telemetría del reproductor.</summary>
+/// <summary>POST /api/sesiones/{id}/eventos · telemetría del reproductor (T2-10).</summary>
 public sealed record EventoRequest(
     [Required] TipoEvento? Tipo,
-    [Range(0, 600_000)] int? LatenciaMs);
+    [Range(0, 600_000)] int? LatenciaMs,
+    // T2-10: pista (1..n), segundo del audio, reloj del navegador y hasta 10 datos breves (p. ej. «intentoSeg»)
+    [Range(1, 50)] int? Pista = null,
+    [Range(0.0, 3600.0)] decimal? PosicionSeg = null,
+    DateTime? ClienteUtc = null,
+    Dictionary<string, string>? Detalles = null);
 
 /// <summary>POST /api/sesiones/{id}/evaluacion · cuestionario completo.</summary>
 public sealed record EvaluacionRequest(

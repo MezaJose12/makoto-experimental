@@ -5,11 +5,18 @@ import { useEffect, useRef, useState } from 'react'
 //  · si algo intenta adelantar (teclado, pantalla de bloqueo, extensiones), vuelve al punto máximo escuchado;
 //  · si algo cambia la velocidad, la devuelve a 1×;
 //  · se puede pausar y continuar; «onTerminado» se llama solo al llegar al final.
+// T2-10: cada acción se informa con onEvento(tipo, datos) para la telemetría (inicio con latencia, pausas,
+// intentos de adelantar o de cambiar la velocidad, cortes por red y errores).
+const seg = (n) => (Number.isFinite(n) ? Math.round(n * 1000) / 1000 : undefined)
 const formato = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00')
 
-export default function ReproductorBloqueado({ src, onTerminado }) {
+export default function ReproductorBloqueado({ src, onTerminado, onEvento }) {
   const audio = useRef(null)
   const maximo = useRef(0)
+  const clicPlay = useRef(null)   // T2-10: instante del clic en ▶ para medir la latencia hasta el sonido
+  const empezo = useRef(false)    // T2-10: distingue el primer inicio (AudioStart) de las reanudaciones
+  const devolviendo = useRef(false) // T2-10: el propio reproductor está devolviendo un salto: no es corte ni reanudación
+  const avisar = (tipo, datos) => onEvento?.(tipo, datos)
   const [estado, setEstado] = useState('listo') // listo · reproduciendo · pausado · terminado · error
   const [tiempo, setTiempo] = useState({ actual: 0, total: 0 })
 
@@ -28,7 +35,11 @@ export default function ReproductorBloqueado({ src, onTerminado }) {
     const a = audio.current
     if (!a || estado === 'terminado') return
     if (a.paused) {
-      try { await a.play() } catch { setEstado('error') }
+      clicPlay.current = performance.now()
+      try { await a.play() } catch (e) {
+        setEstado('error')
+        avisar('AudioError', { posicionSeg: seg(a.currentTime), detalles: { motivo: String(e?.name || e).slice(0, 200) } })
+      }
     } else {
       a.pause()
     }
@@ -36,7 +47,24 @@ export default function ReproductorBloqueado({ src, onTerminado }) {
 
   const eventos = {
     onPlay: () => setEstado('reproduciendo'),
-    onPause: (e) => { if (!e.currentTarget.ended) setEstado('pausado') },
+    // T2-10: «playing» = el sonido empezó de verdad (después de cargar). Ahí se mide la latencia.
+    onPlaying: (e) => {
+      // El navegador emite «playing» al terminar de devolver el salto: no es una reanudación del participante
+      if (devolviendo.current) { devolviendo.current = false; return }
+      const latenciaMs = clicPlay.current == null ? undefined : Math.round(performance.now() - clicPlay.current)
+      clicPlay.current = null
+      if (!empezo.current) { empezo.current = true; avisar('AudioStart', { latenciaMs, posicionSeg: seg(e.currentTarget.currentTime) }) }
+      else avisar('AudioResume', { latenciaMs, posicionSeg: seg(e.currentTarget.currentTime) })
+    },
+    onPause: (e) => {
+      if (e.currentTarget.ended) return
+      setEstado('pausado')
+      avisar('AudioPause', { posicionSeg: seg(e.currentTarget.currentTime) })
+    },
+    // T2-10: el audio se detuvo esperando datos (red lenta); solo después de haber empezado
+    onWaiting: (e) => { if (empezo.current && !devolviendo.current) avisar('Buffering', { posicionSeg: seg(e.currentTarget.currentTime) }) },
+    // T2-10: si estaba en pausa no llegará «playing»: se limpia aquí para no ocultar la próxima reanudación
+    onSeeked: (e) => { if (e.currentTarget.paused) devolviendo.current = false },
     onLoadedMetadata: (e) => setTiempo((t) => ({ ...t, total: e.currentTarget.duration })),
     onTimeUpdate: (e) => {
       const a = e.currentTarget
@@ -46,11 +74,26 @@ export default function ReproductorBloqueado({ src, onTerminado }) {
     // Intento de adelantar: vuelve a lo ya escuchado (retroceder sí se permite)
     onSeeking: (e) => {
       const a = e.currentTarget
-      if (a.currentTime > maximo.current + 0.5) a.currentTime = maximo.current
+      if (a.currentTime > maximo.current + 0.5) {
+        const intento = a.currentTime
+        devolviendo.current = true
+        a.currentTime = maximo.current
+        avisar('SeekBlocked', { posicionSeg: seg(maximo.current), detalles: { intentoSeg: String(seg(intento)) } })
+      }
     },
-    onRateChange: (e) => { if (e.currentTarget.playbackRate !== 1) e.currentTarget.playbackRate = 1 },
-    onEnded: () => { setEstado('terminado'); onTerminado?.() },
-    onError: () => setEstado('error'),
+    onRateChange: (e) => {
+      const a = e.currentTarget
+      if (a.playbackRate !== 1) {
+        const intento = a.playbackRate
+        a.playbackRate = 1
+        avisar('RateBlocked', { posicionSeg: seg(a.currentTime), detalles: { intento: String(intento) } })
+      }
+    },
+    onEnded: (e) => { setEstado('terminado'); avisar('AudioEnd', { posicionSeg: seg(e.currentTarget.duration) }); onTerminado?.() },
+    onError: (e) => {
+      setEstado('error')
+      avisar('AudioError', { posicionSeg: seg(e.currentTarget.currentTime), detalles: { codigo: String(e.currentTarget.error?.code ?? '') } })
+    },
   }
 
   const avance = tiempo.total ? Math.min(100, (tiempo.actual / tiempo.total) * 100) : 0

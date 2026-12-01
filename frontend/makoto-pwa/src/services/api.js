@@ -30,6 +30,21 @@ export const sesiones = {
   finPista: (id, indice) => request(`/api/sesiones/${id}/pistas/${indice}/fin`, { method: 'POST' }),
 }
 
+// T2-10: telemetría. Nunca interrumpe al participante: si falla la red, el evento se pierde en silencio.
+// keepalive permite que el envío termine aunque el estudiante cierre o cambie de página.
+export const telemetria = {
+  enviar: (sesionId, tipo, datos = {}) => {
+    try {
+      fetch(`${BASE_URL}/api/sesiones/${sesionId}/eventos`, {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tipo, clienteUtc: new Date().toISOString(), ...datos }),
+      }).catch(() => {})
+    } catch { /* navegador sin fetch keepalive: se ignora */ }
+  },
+}
+
 // T2-07: las URL de audio que devuelve la API son relativas (/api/...); en desarrollo la API está en otro puerto
 export const urlApi = (ruta) => `${BASE_URL}${ruta}`
 

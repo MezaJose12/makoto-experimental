@@ -95,8 +95,10 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task EndpointsPendientes_Responden501_ConProblemDetails()
     {
-        var response = await factory.CreateClient().PostAsync($"/api/sesiones/{Guid.NewGuid()}/eventos",
-            new StringContent("""{"tipo":"AudioStart"}""", System.Text.Encoding.UTF8, "application/json"));
+        // T2-10: /eventos ya está implementado; /participante sigue pendiente hasta T2-08
+        var response = await factory.CreateClient().PostAsync($"/api/sesiones/{Guid.NewGuid()}/participante",
+            new StringContent("""{"rangoEdad":"18-24","genero":"Otro","experienciaAsistentesVoz":"A veces"}""",
+                System.Text.Encoding.UTF8, "application/json"));
 
         Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
@@ -136,5 +138,28 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             new StringContent(cuerpo, System.Text.Encoding.UTF8, "application/json"));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    // T2-10: la telemetría valida los datos antes de tocar la base de datos
+    [Theory]
+    [InlineData("""{"tipo":"NoExiste"}""")]
+    [InlineData("""{"tipo":"AudioStart","pista":0}""")]
+    [InlineData("""{"tipo":"AudioPause","posicionSeg":-1}""")]
+    [InlineData("""{"tipo":"AudioStart","latenciaMs":-5}""")]
+    public async Task Eventos_ConDatosInvalidos_Responde400(string cuerpo)
+    {
+        var response = await factory.CreateClient().PostAsync($"/api/sesiones/{Guid.NewGuid()}/eventos",
+            new StringContent(cuerpo, System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    // T2-10: la telemetría del panel exige la clave del administrador
+    [Fact]
+    public async Task TelemetriaAdmin_SinClave_Responde401()
+    {
+        var response = await factory.CreateClient().GetAsync("/api/admin/telemetria");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 }

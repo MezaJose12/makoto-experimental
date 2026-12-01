@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { sesiones, urlApi, ApiError } from '../../services/api.js'
+import { sesiones, telemetria, urlApi, ApiError } from '../../services/api.js'
 // D-07: texto definitivo del consentimiento y su versión
 import { CONSENTIMIENTO, VERSION_CONSENTIMIENTO } from './consentimiento.js'
 // D-05: mensaje del estudiante que se muestra en pantalla
@@ -63,6 +63,15 @@ export default function ExperimentoView() {
   const [terminada, setTerminada] = useState(false)
   const [error, setError] = useState(null)
   const [ocupado, setOcupado] = useState(false)
+
+  // T2-10: si el estudiante cambia de pestaña o de app mientras escucha una voz, queda registrado
+  useEffect(() => {
+    if (paso !== 'escucha' || !sesion) return
+    const alCambiar = () => telemetria.enviar(sesion.sesionId,
+      document.visibilityState === 'hidden' ? 'PageHidden' : 'PageVisible', { pista: actual })
+    document.addEventListener('visibilitychange', alCambiar)
+    return () => document.removeEventListener('visibilitychange', alCambiar)
+  }, [paso, sesion, actual])
 
   // Retomar una sesión de esta pestaña
   useEffect(() => {
@@ -162,7 +171,8 @@ export default function ExperimentoView() {
         <p className="nota">{pista.etiqueta} de {total}</p>
         <Burbuja quien="Tú" estudiante>{ESCENARIO}</Burbuja>
         <Burbuja quien={`Asistente · ${pista.etiqueta}`}>
-          <ReproductorBloqueado key={pista.audioUrl} src={urlApi(pista.audioUrl)} onTerminado={alTerminarAudio} />
+          <ReproductorBloqueado key={pista.audioUrl} src={urlApi(pista.audioUrl)} onTerminado={alTerminarAudio}
+            onEvento={(tipo, datos) => telemetria.enviar(sesion.sesionId, tipo, { pista: actual, ...datos })} />
         </Burbuja>
         <div className="fila">
           <button disabled={!terminada} onClick={() => setPaso('evaluacion')}>Evaluar esta voz</button>

@@ -84,10 +84,12 @@ Tablas (snake_case): `condiciones_vocales`, `sesiones_experimentales`, `datos_pa
 | `GET /api/sesiones/{id}/pistas/{indice}/audio` | Reproductor | Implementado (T2-07) · MP3 de la voz en esa posición; solo la siguiente a las ya escuchadas |
 | `POST /api/sesiones/{id}/pistas/{indice}/fin` | Reproductor | Implementado (T2-07) · la pista terminó: desbloquea la siguiente y renueva la reserva |
 | `POST /api/sesiones/{id}/participante` | Test | Contrato · T2-08 |
-| `POST /api/sesiones/{id}/eventos` | Reproductor | Contrato · T2-10 |
+| `POST /api/sesiones/{id}/eventos` | Reproductor | Implementado (T2-10) · telemetría: inicio con latencia, pausas, fin, adelantar o velocidad bloqueados, cortes, salidas de la página |
 | `POST /api/sesiones/{id}/evaluacion` | Test | Contrato · T2-08 |
 | `GET /api/admin/condiciones` | Dashboard | Implementado · cabecera `X-Admin-Key` |
 | `GET /api/admin/cuotas` | Dashboard | Implementado · cabecera `X-Admin-Key` |
+| `GET /api/admin/telemetria` | Dashboard | Implementado (T2-10) · resumen por sesión: pistas escuchadas y verificadas, intentos, salidas, latencia |
+| `GET /api/admin/telemetria/{sesionId}` | Dashboard | Implementado (T2-10) · línea de tiempo de una sesión |
 
 Los endpoints pendientes responden `501` con un ProblemDetails que indica la tarea.
 
@@ -268,6 +270,27 @@ git log -p --all | Select-String -Pattern "npg_|neon\.tech|ClaveTemporal=|PASSWO
 
 Solo deben aparecer valores de ejemplo (`cambie_esta_clave…`) o vacíos.
 
+## Telemetría (T2-10 · REV-TEC 05)
+
+Demuestra que cada voz se escuchó completa y registra lo que podría invalidar una escucha. Guion de la revisión: [docs/revisiones/REV-TEC-05.md](docs/revisiones/REV-TEC-05.md). Consultas para el análisis: `tools/revision/telemetria.sql`.
+
+- **El reproductor envía**:
+  - `AudioStart` (con latencia del clic al sonido), `AudioPause`, `AudioResume` y `AudioEnd`;
+  - `SeekBlocked` y `RateBlocked` (intentos bloqueados);
+  - `Buffering` (cortes de red) y `AudioError`;
+  - `PageHidden` y `PageVisible` (cambió de pestaña o de app).
+
+  Usa `fetch` con `keepalive`: si la red falla, el participante no se entera ni se bloquea.
+- **El servidor verifica** cada pista al recibir `/pistas/{k}/fin`: el tiempo real desde el primer `AudioStart`, medido con el **reloj del servidor**, debe cubrir la duración certificada (−1 s). Guarda `PistaVerificada` con `valida = true` o `false`. Una pista no válida se desbloquea igual, pero queda marcada para excluirla del análisis.
+- **Límites:** 1000 eventos por sesión (`429`), pista dentro del orden, hasta 10 detalles de 200 caracteres, y `PistaVerificada` solo la puede crear el servidor (`400`).
+- **Privacidad:** solo tiempos y acciones de la sesión anónima.
+
+Migración de este cambio (columnas `pista`, `posicion_seg`, `cliente_utc`, `valida` e índice por sesión y pista):
+
+```bash
+dotnet ef migrations add TelemetriaPorPista --project backend/Makoto.Api
+```
+
 ## Clonación de voz · Modulo_Extraccion (D-15, Tarjeta 4)
 
 Servicio aparte (FastAPI, puerto 8000) que extrae una voz de un audio o video (Demucs) y genera el guion con ella (XTTS-v2). Instalación, variables, API, pruebas y problemas frecuentes: [Modulo_Extraccion/README.md](Modulo_Extraccion/README.md).
@@ -446,6 +469,9 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 | El panel responde `429 Too Many Requests` | Se superó el límite de intentos por minuto. Espere un minuto. |
 | La primera visita a Render tarda unos 50 s | El plan gratuito duerme el servicio tras 15 min sin uso. Ábralo unos minutos antes de cada sesión o demostración, junto con `/health/ready` para despertar Neon. |
 | `git status` muestra miles de archivos de `Modulo_Extraccion/venv` | `.gitignore` ya ignora `venv/`. Si se agregaron antes, quítelos del índice: `git rm -r --cached Modulo_Extraccion/venv` (no borra la carpeta) |
+| Tras actualizar a T2-10, `column e.pista does not exist` | Falta la migración: `dotnet ef migrations add TelemetriaPorPista --project backend/Makoto.Api` |
+| La telemetría muestra `pistasVerificadas` menor que `pistasEscuchadas` | Alguna pista terminó antes de su duración (p. ej. se llamó a `/fin` sin escuchar o el reloj del servidor cambió). Revise la consulta 2 de `tools/revision/telemetria.sql` |
+| `docker compose build` tarda mucho o dice «transferring context» de varios GB | Algo pesado entró al contexto de Docker. `.dockerignore` ya excluye `Modulo_Extraccion` (venv y modelos de Voice Studio); revise que no haya otra carpeta grande nueva |
 | La pestaña Actions de GitHub no ejecuta nada | Actions está deshabilitado en la cuenta universitaria (D-14). Use `tools\verificar.ps1`. |
 | `verificar.ps1`: «El puerto 8080 está en uso» | Detenga su entorno con `docker compose stop` y repita. |
 | `git commit`: «pre-commit: … puede contener secretos» | El hook detectó un `.env` o una contraseña. Quítelo del commit (`git restore --staged <archivo>`) y guarde el valor solo en `.env` o en Render. |
@@ -474,3 +500,11 @@ Para la revisión con el Tutor 2, la misma verificación contra Neon: ver [docs/
 - [ ] No se puede adelantar ni cambiar la velocidad, y «Evaluar esta voz» se activa solo al terminar.
 - [ ] Al recargar la página se retoma la misma voz.
 - [ ] `GET …/pistas/3/audio` sin haber terminado la 2 → `409 Pista bloqueada`.
+
+## Verificación de T2-10 y T2-11 (REV-TEC 05)
+
+- [ ] Migración `TelemetriaPorPista` aplicada (local y Neon).
+- [ ] Al escuchar una voz, `/api/admin/telemetria` muestra eventos, latencia y `pistasVerificadas = 1`.
+- [ ] Adelantar, cambiar la velocidad y cambiar de pestaña quedan contados.
+- [ ] `dotnet test` en verde (incluye `Eventos_ConDatosInvalidos_Responde400` y `TelemetriaTests`).
+- [ ] `tools\verificar.ps1` en verde (el paso 5 comprueba la telemetría).

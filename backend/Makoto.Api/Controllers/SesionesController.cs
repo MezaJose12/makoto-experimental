@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Makoto.Api.Contracts;
 using Makoto.Api.Data;
 using Makoto.Api.Health;
@@ -118,6 +119,11 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
         return PhysicalFile(ruta, "audio/mpeg", enableRangeProcessing: true);
     }
 
+    // T2-10: tope de eventos por sesión (una sesión normal genera ~30–60). Evita llenar la base con basura.
+    private const int MaxEventosPorSesion = 1000;
+    // T2-10: margen para dar por buena una escucha (red, redondeo del reloj del servidor)
+    private const double ToleranciaEscuchaSeg = 1.0;
+
     /// <summary>El reproductor avisa que la pista <paramref name="indice"/> terminó: se desbloquea la siguiente.</summary>
     [HttpPost("{id:guid}/pistas/{indice:int}/fin")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -125,7 +131,6 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> FinPista(Guid id, int indice, CancellationToken ct)
     {
-        // T2-07: la duración real de escucha se valida con la telemetría (T2-10)
         var sesion = await db.Sesiones.SingleOrDefaultAsync(s => s.Id == id, ct);
         if (sesion is null || indice < 1 || indice > sesion.OrdenCondiciones.Length)
             return NotFound();
@@ -137,6 +142,27 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
         // Repetir el aviso de una pista ya terminada no cambia nada (el navegador puede reintentar)
         if (indice == sesion.PistasEscuchadas + 1)
         {
+            // T2-10: verificación con el reloj del SERVIDOR: desde el primer AudioStart de esta pista hasta ahora
+            // debe haber pasado al menos la duración del audio. Si no (p. ej. alguien llamó a /fin sin escuchar),
+            // la pista se desbloquea igual, pero queda marcada como no válida para excluirla del análisis.
+            var ahora = DateTime.UtcNow;
+            var primerInicio = await db.Eventos.AsNoTracking()
+                .Where(e => e.SesionId == id && e.Pista == indice && e.Tipo == TipoEvento.AudioStart)
+                .OrderBy(e => e.OcurridoUtc)
+                .Select(e => (DateTime?)e.OcurridoUtc)
+                .FirstOrDefaultAsync(ct);
+            var condicionId = sesion.OrdenCondiciones[indice - 1];
+            var duracion = await db.Condiciones.AsNoTracking()
+                .Where(c => c.Id == condicionId).Select(c => c.DuracionSegundos).SingleAsync(ct);
+            var escuchaSeg = primerInicio is null ? (double?)null : Math.Round((ahora - primerInicio.Value).TotalSeconds, 2);
+            var valida = escuchaSeg is not null && duracion is not null && escuchaSeg >= (double)duracion - ToleranciaEscuchaSeg;
+            db.Eventos.Add(new EventoTelemetria
+            {
+                SesionId = id, Tipo = TipoEvento.PistaVerificada, Pista = indice, OcurridoUtc = ahora, Valida = valida,
+                PosicionSeg = escuchaSeg is null ? null : (decimal)Math.Min(escuchaSeg.Value, 3600),
+                Metadatos = JsonSerializer.Serialize(new { escuchaSeg, duracionSeg = duracion }),
+            });
+
             sesion.PistasEscuchadas = indice;
             sesion.Estado = EstadoSesion.EnAudio;
             // T2-07: la sesión dura ~25 min; cada pista terminada renueva la reserva para que no expire a mitad
@@ -158,7 +184,47 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
     [HttpPost("{id:guid}/eventos")]
     [ProducesResponseType(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public IActionResult Eventos(Guid id, EventoRequest request) => Pendiente("T2-10 · Telemetría");
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> Eventos(Guid id, EventoRequest request, CancellationToken ct)
+    {
+        // T2-10: telemetría del reproductor. Solo guarda tiempos y acciones: nada que identifique a la persona.
+        var sesion = await db.Sesiones.AsNoTracking()
+            .Where(s => s.Id == id)
+            .Select(s => new { s.Estado, Total = s.OrdenCondiciones.Length, Eventos = s.Eventos.Count })
+            .SingleOrDefaultAsync(ct);
+        if (sesion is null)
+            return NotFound();
+        if (sesion.Estado == EstadoSesion.Expirada)
+            return Problem(title: "Sesión cerrada", detail: "Esta sesión expiró.", statusCode: StatusCodes.Status409Conflict);
+        if (request.Tipo == TipoEvento.PistaVerificada)
+            return Problem(title: "Evento no permitido", detail: "PistaVerificada solo la registra el servidor.",
+                statusCode: StatusCodes.Status400BadRequest);
+        if (request.Pista > sesion.Total)
+            return Problem(title: "Pista inexistente", detail: $"La sesión tiene {sesion.Total} pistas.",
+                statusCode: StatusCodes.Status400BadRequest);
+        if (request.Detalles is { Count: > 10 } || request.Detalles?.Any(d => d.Key.Length > 40 || d.Value.Length > 200) == true)
+            return Problem(title: "Detalles demasiado grandes", detail: "Máximo 10 datos de hasta 200 caracteres.",
+                statusCode: StatusCodes.Status400BadRequest);
+        if (sesion.Eventos >= MaxEventosPorSesion)
+            return Problem(title: "Demasiados eventos", detail: "Esta sesión alcanzó el máximo de eventos.",
+                statusCode: StatusCodes.Status429TooManyRequests);
+
+        db.Eventos.Add(new EventoTelemetria
+        {
+            SesionId = id,
+            Tipo = request.Tipo!.Value,
+            Pista = request.Pista,
+            PosicionSeg = request.PosicionSeg is null ? null : Math.Round(request.PosicionSeg.Value, 3),
+            LatenciaMs = request.LatenciaMs,
+            ClienteUtc = request.ClienteUtc?.ToUniversalTime(),
+            OcurridoUtc = DateTime.UtcNow,
+            Metadatos = request.Detalles is { Count: > 0 } ? JsonSerializer.Serialize(request.Detalles) : null,
+        });
+        await db.SaveChangesAsync(ct);
+        return StatusCode(StatusCodes.Status201Created);
+    }
 
     /// <summary>Guarda el cuestionario y cierra la sesión.</summary>
     [HttpPost("{id:guid}/evaluacion")]

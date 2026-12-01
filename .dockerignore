@@ -11,6 +11,9 @@ backend/Makoto.Tests
 docs
 tools
 datos/audios/crudos
+# D-15: Voice Studio es un servicio aparte (su PC o Colab). Su venv y sus modelos pesan varios GB:
+# sin esta línea, «docker compose build» y verificar.ps1 enviarían todo eso a Docker en cada compilación.
+Modulo_Extraccion
 # T2-18: ningún archivo .env (secretos locales) ni certificados privados llega a la imagen
 **/.env
 **/.env.*

@@ -264,6 +264,10 @@ namespace Makoto.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
 
+                    b.Property<DateTime?>("ClienteUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cliente_utc");
+
                     b.Property<int?>("LatenciaMs")
                         .HasColumnType("integer")
                         .HasColumnName("latencia_ms");
@@ -276,6 +280,15 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ocurrido_utc");
 
+                    b.Property<int?>("Pista")
+                        .HasColumnType("integer")
+                        .HasColumnName("pista");
+
+                    b.Property<decimal?>("PosicionSeg")
+                        .HasPrecision(8, 3)
+                        .HasColumnType("numeric(8,3)")
+                        .HasColumnName("posicion_seg");
+
                     b.Property<Guid>("SesionId")
                         .HasColumnType("uuid")
                         .HasColumnName("sesion_id");
@@ -286,7 +299,13 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("tipo");
 
+                    b.Property<bool?>("Valida")
+                        .HasColumnType("boolean")
+                        .HasColumnName("valida");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("SesionId", "Pista");
 
                     b.HasIndex("SesionId", "Tipo");
 
