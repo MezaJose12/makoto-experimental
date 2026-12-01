@@ -26,3 +26,7 @@ services:
       # Código que se entrega a los participantes en el laboratorio (sin él no se crean sesiones)
       - key: Estudio__CodigoAcceso
         sync: false
+      # D-15: clave de Voice Studio (Colab). Igual a API_KEY de la celda 4 de VoiceStudio_API.ipynb.
+      # Solo vive aquí: el panel nunca la recibe. La URL del túnel se pega desde /admin/voz-desde-audio.
+      - key: VoiceStudio__ApiKey
+        sync: false

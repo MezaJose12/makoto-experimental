@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using Makoto.Api.Data;
 using Makoto.Api.Health;
 using Makoto.Api.Services;
+using Makoto.Api.Services.VoiceStudio;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,10 +35,16 @@ builder.Services.AddSingleton(new AudiosOptions(rutaAudios));
 // T2-05: Asignador de condiciones (balanceo 2×3 con candado de PostgreSQL), uno por solicitud
 builder.Services.AddScoped<AsignadorCondiciones>();
 
+// D-15: Voice Studio (Modulo_Extraccion en Colab o en una PC). Makoto le reenvía las solicitudes del panel
+// con VoiceStudio:ApiKey; la URL del túnel se guarda desde el panel (tabla «ajustes»).
+// 10 min de tiempo máximo: subir un video de 100 MB por el túnel puede tardar.
+builder.Services.AddScoped<VoiceStudioConexion>();
+builder.Services.AddHttpClient(VoiceStudioConexion.NombreCliente, c => c.Timeout = TimeSpan.FromMinutes(10));
+
 // ── CORS: solo los orígenes configurados (la PWA) ────────────────────────
 var origenes = builder.Configuration.GetSection("Cors:Origenes").Get<string[]>() ?? [];
 builder.Services.AddCors(o => o.AddPolicy("FrontendPwa", p =>
-    p.WithOrigins(origenes).WithMethods("GET", "POST").AllowAnyHeader()));
+    p.WithOrigins(origenes).WithMethods("GET", "POST", "PUT", "DELETE").AllowAnyHeader()));   // D-15: PUT/DELETE del panel de voces
 
 // ── Salud ────────────────────────────────────────────────────────────────
 builder.Services.AddHealthChecks()
@@ -56,6 +63,15 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = adminPorMinuto,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
+    // D-15: el panel de voces consulta el avance cada 2 s (30/min no alcanza). La clave sigue siendo obligatoria.
+    o.AddPolicy("voice-studio", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "sin-ip",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = builder.Configuration.GetValue("Seguridad:VoiceStudioSolicitudesPorMinuto", 120),
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         }));
@@ -94,6 +110,7 @@ else
 
 // T2-18: cabeceras de seguridad en todas las respuestas (API y PWA).
 // CSP: solo se cargan scripts, audios y llamadas del propio dominio; la página no se puede incrustar.
+// D-15: media-src admite blob: para escuchar en el panel las voces de Voice Studio (se descargan con la clave).
 app.Use(async (context, next) =>
 {
     var h = context.Response.Headers;
@@ -103,7 +120,7 @@ app.Use(async (context, next) =>
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
     h["Content-Security-Policy"] =
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
-        "media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+        "media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
     await next();
 });
 

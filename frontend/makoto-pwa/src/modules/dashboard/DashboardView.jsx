@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { admin } from '../../services/api.js'
 
 // Lee cuotas y condiciones reales desde PostgreSQL: prueba la cadena PWA → API → base de datos.
@@ -32,6 +33,8 @@ export default function DashboardView() {
         <button disabled={!clave}>Ver cuotas</button>
       </form>
       {error && <p role="alert" className="error">{error}</p>}
+      {/* D-15: acceso a la pantalla A5 (Voice Studio en Colab) */}
+      <p><Link to="/admin/voz-desde-audio">Voz a partir de un audio (Voice Studio) →</Link></p>
       {datos && (
         <table>
           <caption>Cuotas del diseño 2×3</caption>

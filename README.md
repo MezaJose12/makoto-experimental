@@ -341,7 +341,43 @@ Correcciones aplicadas antes de integrarlo (01/12/2026):
 
 **Con GPU gratuita:** el cuaderno `Modulo_Extraccion/colab/VoiceStudio.ipynb` hace lo mismo en Google Colab, desde el cuaderno y sin servidor (Colab prohíbe servir APIs, proxies y deepfakes). Guarda modelos, voces y pistas en Google Drive y exporta un ZIP (WAV + JSON) para subirlo a Makoto.
 
-Integración prevista: Makoto llamará a Voice Studio desde el servidor (`VoiceStudioClient`); la pista clonada pasará por el mismo proceso de F0, 70 dB y certificación, y aparecerá en «Voces del experimento».
+### Desde el panel de Makoto (pantalla A5 · `/admin/voz-desde-audio`)
+
+```
+Navegador (admin) ──X-Admin-Key──▶ Makoto (Render) ──X-API-Key──▶ Voice Studio (Colab, túnel https)
+```
+
+El navegador solo habla con Makoto. Makoto reenvía al túnel de Colab con `VoiceStudio__ApiKey`, que vive solo en Render: ni la clave ni la URL llegan al JavaScript y la CSP sigue en `'self'`.
+
+**Puesta en marcha:**
+1. **Render → Environment:** agregue `VoiceStudio__ApiKey` (una clave larga) y despliegue (Manual Deploy). En local va en `.env` como `VOICE_STUDIO_API_KEY`.
+2. **Migración** (tabla `ajustes`, donde se guarda la URL): `dotnet ef migrations add AjustesVoiceStudio --project backend/Makoto.Api`. Se aplica sola al arrancar.
+3. **Colab:** abra `Modulo_Extraccion/colab/VoiceStudio_API.ipynb`. En la celda 4 ponga en `API_KEY` la **misma** clave de Render y ejecute las celdas 1 a 5.
+4. **Makoto:** abra `/admin`, luego «Voz a partir de un audio», pegue la URL `https://….trycloudflare.com` y pulse «Guardar y probar». Debe decir «Conectado».
+5. **Usar:**
+   1. suba un audio o video (hasta 100 MB) y elija el tramo de 5 a 90 s;
+   2. extraiga la voz;
+   3. escúchela;
+   4. pegue el guion y genere el audio;
+   5. descargue el WAV y su JSON (semilla, velocidad, SHA-256).
+
+La URL del túnel cambia cada vez que se ejecuta la celda 5. Vuelva a pegarla en el panel.
+
+**Endpoints** (todos con `X-Admin-Key`, límite propio de 120 solicitudes por minuto por IP):
+
+| Método | Ruta `/api/admin/voice-studio/…` | Hace |
+| --- | --- | --- |
+| GET / PUT | `conexion` | Ver o guardar la URL del túnel (PUT valida https y prueba la conexión) |
+| GET | `estado` | ¿Responde Voice Studio? Número de voces y latencia |
+| GET / POST | `voces` | Listar voces · subir audio o video (`archivo`, `nombre`, `consentimiento`, `aislar`, `origen`, `inicio`, `duracion`) → `job_id` |
+| GET / DELETE | `voces/{id}/muestra` · `voces/{id}` | Escuchar la muestra · borrar la voz |
+| POST | `sintesis` | `{vozId, texto, idioma, semilla, velocidad}` → `job_id` |
+| GET | `trabajos/{id}` | Avance (`progress`, `stage`, `eta`) |
+| GET | `audios/{id}` · `audios/{id}/meta` | WAV generado · metadatos |
+
+Un `401` de Colab se devuelve como `502` («clave de Voice Studio incorrecta»), para no confundirlo con la clave del panel. Colab apagado o URL vieja: `503`.
+
+> Colab gratuito no permite servir APIs ni túneles prolongados: use el panel solo para generar las voces (sesiones cortas) y apague la API con la celda 7. Las pistas generadas aún deben medirse y certificarse como las demás voces (pantalla A2, pendiente) antes de usarse en el test.
 
 ## Audios: síntesis y certificación (T2-03 y T2-04)
 
@@ -419,6 +455,9 @@ También puede definir la variable de entorno `DATABASE_URL` con la URI que entr
 | `Estudio__ReservaMinutos` | Minutos antes de liberar la plaza de una sesión abandonada | `30` |
 | `Database__AplicarMigraciones` | Aplica migraciones al arrancar (por defecto `true`) | `true` |
 | `Seguridad__AdminSolicitudesPorMinuto` | Límite de solicitudes al panel por IP y minuto (`429` al superarlo) | `30` |
+| `VoiceStudio__ApiKey` | D-15: clave de Voice Studio, igual a `API_KEY` de Colab. Solo en el servidor | (secreto) |
+| `VoiceStudio__Url` | D-15: URL por defecto de Voice Studio; la que se pega en el panel tiene prioridad | `https://….trycloudflare.com` |
+| `Seguridad__VoiceStudioSolicitudesPorMinuto` | D-15: límite del panel de voces (consulta el avance cada 2 s) | `120` |
 | `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | Lo fija `Dockerfile.render`: la API reconoce el HTTPS y la IP real detrás del proxy de Render | `true` |
 
 ## Verificación sin GitHub Actions (D-14)
@@ -515,6 +554,12 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 | `dotnet ef`: «No project was found» | El comando se ejecutó fuera de `backend/Makoto.Api`. Desde la raíz del repositorio: `dotnet ef migrations add <Nombre> --project backend/Makoto.Api`. |
 | `GET …/pistas/2/audio` responde `409 Pista bloqueada` | Es lo esperado: la voz 2 se desbloquea cuando la PWA avisa que la voz 1 terminó (`POST …/pistas/1/fin`). |
 | Tras actualizar a T2-07, la API falla con `column s.orden_condiciones does not exist` | Falta la migración: `dotnet ef migrations add OrdenIntraSujeto` en `backend/Makoto.Api` y volver a arrancar. |
+| Panel de voces: «Falta VoiceStudio__ApiKey en el servidor» | Agréguela en Render → Environment (o `VOICE_STUDIO_API_KEY` en `.env`) y despliegue de nuevo |
+| Panel de voces: «Voice Studio rechazó la clave» o `502` | `VoiceStudio__ApiKey` (Render) y `API_KEY` (celda 4 de Colab) no son iguales. Corrija una y, si cambió Colab, vuelva a ejecutar la celda 5 y pegue la URL nueva |
+| Panel de voces: «No responde» o `503` | Colab se apagó o la URL cambió. Ejecute la celda 5 de `VoiceStudio_API.ipynb` y pegue la URL nueva |
+| Panel de voces: «URL no válida» | Pegue solo `https://xxxx.trycloudflare.com`, sin rutas ni `?…`. En producción no se acepta `http://` |
+| Tras actualizar a D-15, `relation "ajustes" does not exist` | Falta la migración: `dotnet ef migrations add AjustesVoiceStudio --project backend/Makoto.Api` |
+| Subir un video: `413` | El túnel de Colab admite hasta 100 MB. Recorte el video o extraiga solo el audio |
 | Certificación rechazada por duración | Ajuste `velocidad` por voz en `config.json` y repita `generar` y `certificar`. |
 
 Para la revisión con el Tutor 2, la misma verificación contra Neon: ver [docs/revisiones/REV-TEC-03.md](docs/revisiones/REV-TEC-03.md), sección 5.

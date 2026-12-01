@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom'
 import ExperimentoView from './modules/experimento/ExperimentoView.jsx'
 import TestView from './modules/test/TestView.jsx'
 import DashboardView from './modules/dashboard/DashboardView.jsx'
+import VozDesdeAudioView from './modules/dashboard/VozDesdeAudioView.jsx'
 
 export default function App() {
   return (
@@ -16,6 +17,8 @@ export default function App() {
           <Route path="/" element={<ExperimentoView />} />
           <Route path="/test" element={<TestView />} />
           <Route path="/admin" element={<DashboardView />} />
+          {/* D-15: pantalla A5 · Voice Studio en Colab a través de Makoto */}
+          <Route path="/admin/voz-desde-audio" element={<VozDesdeAudioView />} />
           <Route path="*" element={<p>Página no encontrada.</p>} />
         </Routes>
       </main>

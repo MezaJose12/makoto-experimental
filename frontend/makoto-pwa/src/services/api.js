@@ -60,4 +60,41 @@ export const admin = {
   cuotas: (clave) => request('/api/admin/cuotas', conClave(clave)),
 }
 
+// ── D-15 · Voice Studio (A5 «Voz a partir de un audio») ──
+// El navegador solo habla con Makoto (clave del panel). Makoto reenvía a Colab con la clave de Voice Studio,
+// que vive en Render y nunca llega aquí. Los audios se descargan como blob con la cabecera (no hay ?key=).
+const VS = '/api/admin/voice-studio'
+async function blobConClave(ruta, clave) {
+  const r = await fetch(`${BASE_URL}${ruta}`, { headers: { 'X-Admin-Key': clave } })
+  if (!r.ok) throw new ApiError(r.status, await r.json().catch(() => null))
+  return r.blob()
+}
+export const voiceStudio = {
+  conexion: (clave) => request(`${VS}/conexion`, conClave(clave)),
+  guardarConexion: (clave, url) => request(`${VS}/conexion`, { method: 'PUT', body: { url }, ...conClave(clave) }),
+  estado: (clave) => request(`${VS}/estado`, conClave(clave)),
+  voces: (clave) => request(`${VS}/voces`, conClave(clave)),
+  borrarVoz: (clave, id) => request(`${VS}/voces/${id}`, { method: 'DELETE', ...conClave(clave) }),
+  muestra: (clave, id) => blobConClave(`${VS}/voces/${id}/muestra`, clave),
+  sintetizar: (clave, datos) => request(`${VS}/sintesis`, { method: 'POST', body: datos, ...conClave(clave) }),
+  trabajo: (clave, id) => request(`${VS}/trabajos/${id}`, conClave(clave)),
+  audio: (clave, id) => blobConClave(`${VS}/audios/${id}`, clave),
+  metadatos: (clave, id) => request(`${VS}/audios/${id}/meta`, conClave(clave)),
+  // Con XMLHttpRequest para mostrar el avance de la subida (fetch no lo informa); los videos pesan
+  subirVoz: (clave, formulario, onAvance) => new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${BASE_URL}${VS}/voces`)
+    xhr.setRequestHeader('X-Admin-Key', clave)
+    xhr.upload.onprogress = (e) => e.lengthComputable && onAvance?.(Math.round((100 * e.loaded) / e.total))
+    xhr.onload = () => {
+      let datos = null
+      try { datos = JSON.parse(xhr.responseText) } catch { /* respuesta sin JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(datos)
+      else reject(new ApiError(xhr.status, datos))
+    }
+    xhr.onerror = () => reject(new ApiError(0, { detail: 'Sin conexión con Makoto.' }))
+    xhr.send(formulario)
+  }),
+}
+
 export const salud = () => request('/health/ready')

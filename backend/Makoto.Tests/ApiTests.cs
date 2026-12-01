@@ -190,4 +190,45 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    // D-15: el puente con Voice Studio exige la clave del panel (la de Colab nunca sale del servidor)
+    [Theory]
+    [InlineData("GET", "/api/admin/voice-studio/estado")]
+    [InlineData("GET", "/api/admin/voice-studio/voces")]
+    [InlineData("DELETE", "/api/admin/voice-studio/voces/0123456789ab")]
+    [InlineData("POST", "/api/admin/voice-studio/sintesis")]
+    public async Task VoiceStudio_SinClave_Responde401(string metodo, string ruta)
+    {
+        var response = await factory.CreateClient().SendAsync(new HttpRequestMessage(new HttpMethod(metodo), ruta));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    // D-15: en producción solo se acepta una URL https sin credenciales ni parámetros (se valida antes de guardar)
+    [Theory]
+    [InlineData("http://abc.trycloudflare.com")]
+    [InlineData("https://usuario:clave@abc.trycloudflare.com")]
+    [InlineData("https://abc.trycloudflare.com/?x=1")]
+    [InlineData("no-es-una-url")]
+    public async Task VoiceStudio_UrlNoValida_Responde400(string url)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Put, "/api/admin/voice-studio/conexion")
+        {
+            Content = new StringContent($$"""{"url":"{{url}}"}""", System.Text.Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("X-Admin-Key", ApiFactory.ClaveAdmin);
+
+        var response = await factory.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    // D-15: el panel escucha las voces como blob: (descargadas con la clave), la CSP debe permitirlo
+    [Fact]
+    public async Task Csp_PermiteAudioBlob()
+    {
+        var response = await factory.CreateClient().GetAsync("/health");
+
+        Assert.Contains("media-src 'self' blob:", response.Headers.GetValues("Content-Security-Policy").Single());
+    }
 }

@@ -65,6 +65,28 @@ namespace Makoto.Api.Migrations
                     b.ToTable("administradores", (string)null);
                 });
 
+            modelBuilder.Entity("Makoto.Api.Models.Ajuste", b =>
+                {
+                    b.Property<string>("Clave")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("clave");
+
+                    b.Property<DateTime>("ActualizadoUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_utc");
+
+                    b.Property<string>("Valor")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("valor");
+
+                    b.HasKey("Clave");
+
+                    b.ToTable("ajustes", (string)null);
+                });
+
             modelBuilder.Entity("Makoto.Api.Models.CondicionVocal", b =>
                 {
                     b.Property<int>("Id")

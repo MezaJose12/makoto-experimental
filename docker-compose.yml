@@ -38,6 +38,9 @@ services:
       Admin__ClaveTemporal: ${ADMIN_CLAVE_TEMPORAL:-}
       # T2-05: código del estudio para iniciar sesiones (vacío = sin código, útil en desarrollo y en la CI)
       Estudio__CodigoAcceso: ${ESTUDIO_CODIGO_ACCESO:-}
+      # D-15: Voice Studio (Colab o la misma PC). La URL también se puede pegar desde /admin/voz-desde-audio
+      VoiceStudio__ApiKey: ${VOICE_STUDIO_API_KEY:-}
+      VoiceStudio__Url: ${VOICE_STUDIO_URL:-}
     ports:
       - "8080:8080"
     volumes:

@@ -64,6 +64,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | --- | --- | --- |
 | `SesionesController.cs` | Endpoints públicos:<br>· `POST /api/sesiones` (consentimiento → orden de voces);<br>· `GET /{id}` (para retomar);<br>· `GET /{id}/pistas/{k}/audio` (MP3 de la posición k, bloqueado hasta terminar la anterior);<br>· `POST /{id}/pistas/{k}/fin` (desbloquea la siguiente y renueva la reserva).<br>· `POST /{id}/eventos` (telemetría con validación y tope de 1000 por sesión);<br>· en `/fin` registra `PistaVerificada` (tiempo real con el reloj del servidor contra la duración certificada).<br>· T2-08: `GET /instrumento`, `POST /{id}/pistas/{k}/evaluacion` (una vez por voz, en orden, completa) y `POST /{id}/finalizar` (ranking y datos; cierra la sesión). Audio y fin exigen la evaluación de la voz anterior | T2-05, T2-07, T2-08, T2-10 ✅ |
 | `AdminController.cs` | `GET /api/admin/condiciones`, `GET /api/admin/cuotas` (por voz escuchada primero) y `GET /api/admin/telemetria` (resumen por sesión y línea de tiempo, T2-10), con la cabecera `X-Admin-Key` y el límite de 30 solicitudes por minuto | T2-02, T2-18 ✅ · login 🟡 T2-20 |
+| `VoiceStudioController.cs` | `/api/admin/voice-studio/*`: puente entre el panel y Voice Studio (Colab). Guarda y prueba la URL del túnel, lista, sube (≤ 100 MB, con tramo), escucha y borra voces, sintetiza, avance de trabajos, WAV y metadatos. Reenvía con `VoiceStudio:ApiKey` (solo en el servidor); traduce el 401 de Colab a 502 y la caída a 503. Límite propio de 120/min | D-15 ✅ |
 
 ### `Data/` · acceso a datos (EF Core)
 
@@ -100,12 +101,15 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `RespuestaItem.cs` | `respuestas_item` | Respuesta a cada ítem (validada contra la escala del ítem) | T2-08 ✅ |
 | `EventoTelemetria.cs` | `eventos_telemetria` | Evento del reproductor o del servidor: tipo, pista, posición, latencia, reloj del servidor y del navegador, `valida` (en `PistaVerificada`) y detalles en jsonb | T2-10 ✅ |
 | `Administrador.cs` | `administradores` | Usuario del panel | ⏳ T2-20 |
+| `Ajuste.cs` | `ajustes` | Clave/valor editable desde el panel sin desplegar (hoy: `voice_studio.url`). Nunca secretos | D-15 ✅ (migración `AjustesVoiceStudio`) |
 | `Enums.cs` | — | `GeneroVocal`, `NivelFrecuencia`, `EstadoSesion` y `TipoEvento` (14 eventos, máx. 20 caracteres) | T2-02, T2-10 ✅ |
 
 ### Resto de `Makoto.Api`
 
 | Archivo | Qué hace | Tarea |
 | --- | --- | --- |
+| `Services/VoiceStudio/VoiceStudioConexion.cs` | URL de Voice Studio (tabla `ajustes`, si no `VoiceStudio:Url`), clave (`VoiceStudio:ApiKey`) y validación de la URL (solo https; http solo en desarrollo) | D-15 ✅ |
+| `Contracts/VoiceStudioContracts.cs` | Conexión, estado y síntesis del panel de voces | D-15 ✅ |
 | `Services/AsignadorCondiciones.cs` | Dentro de una transacción con `pg_advisory_xact_lock`: expira las reservas vencidas, toma las voces certificadas, elige la fila del cuadrado latino menos usada (empate al azar) y crea la sesión con el código `MK-XXXXXXXX`. También valida el código del estudio | T2-05, T2-07 ✅ |
 | `Services/CuadradoLatino.cs` | Órdenes de Williams: cada voz por igual en cada posición y cada par A→B por igual | T2-07 ✅ |
 | `Security/ClaveAdminTemporalAttribute.cs` | Exige `X-Admin-Key` igual a `Admin:ClaveTemporal`, con comparación de tiempo constante | T2-02 ✅ · se reemplaza en T2-20 |
@@ -148,7 +152,8 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `src/modules/experimento/ComparacionFinal.jsx` | P5: ranking con ↑ ↓ y 5 s de cada voz, observaciones, edad, género y experiencia | T2-08 ✅ |
 | `src/modules/experimento/Escalas.jsx`, `opcionesTest.js` | Controles accesibles: deslizador 0–100 que empieza sin responder y opciones en fila (Likert 1–7) | T2-08 ✅ |
 | `src/modules/test/TestView.jsx` | Marcador de posición de la ruta `/test` (el Test vive ahora dentro del flujo del Experimento) | 🧊 |
-| `src/modules/dashboard/DashboardView.jsx` | Panel actual: clave temporal y tablas de cuotas y condiciones. Se rehace con las 4 tarjetas del Figma | 🟡 T2-12, T2-20, D-16 |
+| `src/modules/dashboard/DashboardView.jsx` | Panel actual: clave temporal, tablas de cuotas y condiciones y enlace a A5. Se rehace con las 4 tarjetas del Figma | 🟡 T2-12, T2-20, D-16 |
+| `src/modules/dashboard/VozDesdeAudioView.jsx` | A5 «Voz a partir de un audio» (`/admin/voz-desde-audio`): conexión con Colab, subir audio o video con forma de onda y tramo, avance de subida y de proceso, voces (escuchar, borrar), generar guion con semilla y velocidad, WAV y JSON. Audios como blob (CSP `media-src blob:`) | D-15 ✅ |
 
 ## `datos/audios`
 
@@ -186,8 +191,9 @@ Servicio independiente en Python (FastAPI :8000). Makoto lo llamará desde el se
 | `requirements.txt` | Versiones fijas (fastapi, coqui-tts 0.28, demucs 4.1, torch 2.8 CPU…) | ✅ |
 | `README.md` | Instalación, variables, API, correcciones D-15, pruebas y problemas frecuentes | ✅ |
 | `REQUISITOS.txt` | Notas originales del módulo (las vigentes están en `README.md`) | 🧊 |
-| `VoiceStudioClient.cs` | Cliente C# de referencia (semilla, velocidad, origen, metadatos). Se copiará a `backend/Makoto.Api/Services` al integrar A5 | 🟡 referencia |
+| `VoiceStudioClient.cs` | Cliente C# de referencia (semilla, velocidad, origen, tramo, metadatos). Makoto no lo usa: el puente `VoiceStudioController` reenvía las respuestas tal cual | 🧊 referencia |
 | `tests/test_api.py` | 14 pruebas sin modelos: clave, ids inválidos, formatos, consentimiento, metadatos, reinicio, semilla, velocidad y tramo de muestra | ✅ |
+| `colab/VoiceStudio_API.ipynb` | Colab con la API y un túnel temporal para el panel de Makoto (A5) o la web-app: instalación con versiones fijas y reinicio automático, clave, arranque con prueba local, registro y apagado. Solo sesiones cortas | ✅ |
 | `colab/VoiceStudio.ipynb` | Cuaderno de Google Colab (GPU T4 gratuita) que reutiliza `main.py` sin servidor: Drive como almacenamiento, extracción de un tramo, generación, ajuste de velocidad a una duración y exportación en ZIP (WAV + JSON) | ✅ |
 | `web-app/` | Interfaz React solo para pruebas locales: mis voces (con onda y selección del tramo) y generar audio, con origen, velocidad y semilla. La reemplaza la pantalla A5 de Makoto | 🟡 herramienta de pruebas |
 | `data/` | Voces (`voices/{id}/sample.wav`, `meta.json`), audios generados (`out/`) y trabajos (`jobs/`). **No se versiona** | — |
@@ -213,5 +219,5 @@ Diseño de interfaces: Figma «Makoto · Interfaces», https://www.figma.com/des
 | Tarea | Archivos que se tocarán |
 | --- | --- |
 | T2-12 y T2-20 Panel | `DashboardView` → A0 y A1 con las tarjetas; `Administrador` y login JWT; exportación CSV |
-| D-15 Integración de la clonación (A5) | `Modulo_Extraccion/VoiceStudioClient.cs` → `Services/`, nuevo controlador de clonación en el panel, pantalla A5 y servicio en `docker-compose` |
+| D-15 Clonación → voces del experimento | El WAV generado en A5 pasa al procesador de pistas (F0 con PSOLA, 70 dB, MP3, SHA-256) y queda como voz nueva en A2 (junto con D-16) |
 | D-16 Generación automática | `tools/audio-pipeline` al servidor (Python en `Dockerfile.render`), audios en Neon, `CondicionVocal` dinámica, pantallas A2–A4 |

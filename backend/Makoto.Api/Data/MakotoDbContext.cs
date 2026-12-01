@@ -18,6 +18,8 @@ public class MakotoDbContext(DbContextOptions<MakotoDbContext> options) : DbCont
     public DbSet<InstrumentoItem> InstrumentoItems => Set<InstrumentoItem>();
     public DbSet<RespuestaItem> Respuestas => Set<RespuestaItem>();
     public DbSet<Administrador> Administradores => Set<Administrador>();
+    // D-15: ajustes editables desde el panel (URL de Voice Studio)
+    public DbSet<Ajuste> Ajustes => Set<Ajuste>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {

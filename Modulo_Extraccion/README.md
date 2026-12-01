@@ -127,6 +127,17 @@ Para generar más rápido sin GPU propia. Usa **las mismas funciones** de `main.
 
 Use **una sola cuenta** (las condiciones prohíben varias cuentas para obtener más GPU) y solo voces propias o autorizadas. Si el repositorio es privado, copie `Modulo_Extraccion/main.py` y `tools/audio-pipeline/guion.txt` en `Mi unidad/Makoto/VoiceStudio/codigo/` antes de la celda 3.
 
+### Variante para probar la web-app · `colab/VoiceStudio_API.ipynb`
+
+Levanta la API en Colab y la expone con un túnel temporal (`cloudflared`). La usa el **panel de Makoto** (`/admin/voz-desde-audio`: pegue la URL y la clave va en `VoiceStudio__ApiKey` de Render; ver el README principal) o la `web-app` de pruebas de su PC. **Solo para pruebas cortas**: va contra las reglas de Colab gratuito y la URL es pública (la protege solo la clave). Apáguela con la celda 7.
+
+1. Celda 1: instala versiones fijas (`torch 2.8.0`, `transformers 4.57.6`, `coqui-tts 0.28.0`), quita `torchvision` y **reinicia la sesión sola**. Vuelva a ejecutarla: debe decir `Entorno listo`.
+2. Celdas 2–4: `main.py`, Drive (opcional) y `API_KEY` (igual a `VITE_API_KEY`).
+3. Celda 5: apaga lo anterior, arranca la API con `sys.executable`, espera la «Prueba local: 200 OK» e imprime `VITE_API_URL=…`. Cópiela en `web-app/.env` y reinicie `npm run dev`. **La URL cambia cada vez.**
+4. Celda 6: registro (`api.log`) si algo falla.
+
+Regla: **nunca instale paquetes con la API encendida**; los errores `GPT2PreTrainedModel`, `download_url` y `_HAS_OPS` del 01/12 vinieron de mezclar versiones en memoria.
+
 ## Pruebas
 
 ```bat
@@ -136,12 +147,12 @@ python -m pytest -q tests
 
 Las pruebas no descargan modelos: simulan Demucs y XTTS. Comprueban la clave, los ids inválidos (incluido `..`), los formatos, el consentimiento, los metadatos, el tramo (límites y `segment`), los trabajos después de un reinicio y la semilla y la velocidad.
 
-## Integración con Makoto (siguiente paso)
+## Integración con Makoto (D-15, hecho el 01/12/2026)
 
-1. Makoto registra `VoiceStudioClient` con `VoiceStudio:Url` y `VoiceStudio:Key`, como secretos de usuario o variables de entorno.
-2. La pantalla A5 llama a `/api/admin/clonacion/*` de Makoto (solo administrador). Makoto llama a Voice Studio desde el servidor.
-3. El WAV generado pasa por el procesador de pistas de Makoto (F0 con PSOLA, 70 dB, MP3, SHA-256) y queda como una voz nueva en «Voces del experimento» (A2).
-4. Voice Studio corre en el PC con más recursos. Para usarlo desde Render, se expone temporalmente con un túnel (Cloudflare Tunnel).
+1. ✅ Makoto reenvía las solicitudes del panel a Voice Studio desde el servidor (`Controllers/VoiceStudioController.cs`, rutas `/api/admin/voice-studio/*`). La clave es `VoiceStudio__ApiKey` (Render → Environment). No se usa `VoiceStudioClient.cs`: el puente devuelve las respuestas tal cual, así que un campo nuevo de la API no obliga a cambiar C#.
+2. ✅ La pantalla A5 (`/admin/voz-desde-audio`) permite pegar la URL del túnel de Colab, subir el audio o video con su tramo, escuchar y borrar voces, generar el guion y descargar el WAV con su JSON.
+3. ⏳ Pendiente: el WAV generado pasa por el procesador de pistas de Makoto (F0 con PSOLA, 70 dB, MP3, SHA-256) y queda como una voz nueva en «Voces del experimento» (A2).
+4. Voice Studio corre en Colab (`colab/VoiceStudio_API.ipynb`) o en una PC con un túnel de Cloudflare.
 
 ## Problemas frecuentes
 
@@ -159,3 +170,7 @@ Las pruebas no descargan modelos: simulan Demucs y XTTS. Comprueban la clave, lo
 | Colab: *CUDA out of memory* | Reinicie la sesión (XTTS usa ~4 GB de la T4) |
 | Colab se desconecta | Lo que está en Drive se conserva. Vuelva a ejecutar las celdas 1 a 6 y siga |
 | Colab: `OSError: Invalid cross-device link` | Use `shutil.move` y no `rename` entre `/content` y Drive (el cuaderno ya lo hace) |
+| Colab con túnel: `401 API key inválida` aunque el `.env` esté bien | Sigue corriendo el uvicorn lanzado con la clave anterior (editar la celda no cambia un proceso en marcha). Ejecute `!pkill -f uvicorn; pkill -f cloudflared`, vuelva a lanzar la API con la nueva `API_KEY` y copie la URL nueva al `.env`. Prueba rápida: `Invoke-RestMethod -Uri "$U/api/voices" -Headers @{ "X-API-Key" = "<clave>" }` |
+| «Could not import module 'GPT2PreTrainedModel'» al generar | Colab (o un `pip install` sin versiones) trae `transformers` 5.x, incompatible con coqui-tts. Instale las versiones fijas: `pip install "coqui-tts==0.28.0" "transformers==4.57.6"`, reinicie la sesión y vuelva a lanzar la API |
+| `cannot import name 'download_url'` o `'_HAS_OPS' from 'torchvision.extension'` | Se instalaron paquetes con la API encendida (versiones mezcladas en memoria) o torchvision no corresponde a torch 2.8. `pip uninstall -y torchvision`, reinicie la sesión y vuelva a lanzar la API. El cuaderno `VoiceStudio_API.ipynb` ya lo hace |
+| Web-app: «Failed to fetch» | La API o el túnel se cerraron (p. ej. al reiniciar la sesión) y la URL del `.env` ya no existe. Ejecute la celda 5, copie la URL nueva y reinicie `npm run dev` |
