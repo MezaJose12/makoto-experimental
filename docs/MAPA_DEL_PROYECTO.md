@@ -182,14 +182,14 @@ Servicio independiente en Python (FastAPI :8000). Makoto lo llamará desde el se
 
 | Archivo | Qué hace | Estado |
 | --- | --- | --- |
-| `main.py` | API:<br>· extracción de voz (ffmpeg → Demucs → limpieza y normalización);<br>· síntesis con XTTS-v2 con semilla y velocidad;<br>· trabajos con avance y tiempo restante, guardados en `data/jobs`;<br>· metadatos con origen y SHA-256.<br>Clave solo en `X-API-Key`; ids validados | ✅ base corregida · faltan optimizaciones |
+| `main.py` | API:<br>· extracción de voz (ffmpeg → Demucs → limpieza y normalización);<br>· síntesis con XTTS-v2 con semilla y velocidad;<br>· trabajos con avance y tiempo restante, guardados en `data/jobs`;<br>· metadatos con origen, SHA-256 y tramo usado;<br>· tramo de muestra elegible (`start`, `duration` 5–90 s);<br>· precarga del modelo al arrancar (`PRELOAD_MODEL`).<br>Clave solo en `X-API-Key`; ids validados | ✅ base corregida · faltan optimizaciones |
 | `requirements.txt` | Versiones fijas (fastapi, coqui-tts 0.28, demucs 4.1, torch 2.8 CPU…) | ✅ |
 | `README.md` | Instalación, variables, API, correcciones D-15, pruebas y problemas frecuentes | ✅ |
 | `REQUISITOS.txt` | Notas originales del módulo (las vigentes están en `README.md`) | 🧊 |
 | `VoiceStudioClient.cs` | Cliente C# de referencia (semilla, velocidad, origen, metadatos). Se copiará a `backend/Makoto.Api/Services` al integrar A5 | 🟡 referencia |
-| `tests/test_api.py` | 11 pruebas sin modelos: clave, ids inválidos, formatos, consentimiento, metadatos, reinicio, semilla y velocidad | ✅ |
-| `colab/VoiceStudio.ipynb` | Cuaderno de Google Colab (GPU T4 gratuita) que reutiliza `main.py` sin servidor: Drive como almacenamiento, extracción, generación, ajuste de velocidad a una duración y exportación en ZIP (WAV + JSON) | ✅ |
-| `web-app/` | Interfaz React solo para pruebas locales: mis voces y generar audio, con origen, velocidad y semilla. La reemplaza la pantalla A5 de Makoto | 🟡 herramienta de pruebas |
+| `tests/test_api.py` | 14 pruebas sin modelos: clave, ids inválidos, formatos, consentimiento, metadatos, reinicio, semilla, velocidad y tramo de muestra | ✅ |
+| `colab/VoiceStudio.ipynb` | Cuaderno de Google Colab (GPU T4 gratuita) que reutiliza `main.py` sin servidor: Drive como almacenamiento, extracción de un tramo, generación, ajuste de velocidad a una duración y exportación en ZIP (WAV + JSON) | ✅ |
+| `web-app/` | Interfaz React solo para pruebas locales: mis voces (con onda y selección del tramo) y generar audio, con origen, velocidad y semilla. La reemplaza la pantalla A5 de Makoto | 🟡 herramienta de pruebas |
 | `data/` | Voces (`voices/{id}/sample.wav`, `meta.json`), audios generados (`out/`) y trabajos (`jobs/`). **No se versiona** | — |
 | `venv/` | Entorno virtual local. **No se versiona**; conviene volver a crearlo (el copiado apunta a OneDrive) | — |
 

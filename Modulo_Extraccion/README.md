@@ -69,13 +69,14 @@ Abra http://localhost:5173. La web-app lee `VITE_API_URL` y `VITE_API_KEY` de `w
 | `DATA_DIR` | Carpeta de voces, audios y trabajos | `data` |
 | `MAX_SAMPLE_SECONDS` | Segundos que se procesan de cada archivo | `90` |
 | `MAX_UPLOAD_MB` | Tamaño máximo del archivo subido | `500` |
+| `PRELOAD_MODEL` | `1` = carga XTTS en segundo plano al arrancar, para que la primera generación no espere; `0` = lo carga en la primera síntesis (pruebas o poca RAM) | `1` |
 | `TORCH_THREADS` | Hilos de CPU para PyTorch | mitad de los núcleos |
 
 ## API
 
 | Método y ruta | Qué hace |
 | --- | --- |
-| `POST /api/voices` (multipart: `file`, `name`, `consent`, `isolate`, `origin`) | Extrae la voz → `202 {job_id, voice_id}` |
+| `POST /api/voices` (multipart: `file`, `name`, `consent`, `isolate`, `origin`, `start`, `duration`) | Extrae la voz del tramo elegido (inicio en s y duración de 5 a 90 s) → `202 {job_id, voice_id}` |
 | `GET /api/voices` | Lista las voces con sus metadatos |
 | `GET /api/voices/{id}/sample` | Muestra limpia (WAV) |
 | `DELETE /api/voices/{id}` | Borra una voz |
@@ -97,6 +98,11 @@ Abra http://localhost:5173. La web-app lee `VITE_API_URL` y `VITE_API_KEY` de `w
 | 7 | Cualquier archivo y tamaño | Solo extensiones de audio o video y hasta `MAX_UPLOAD_MB` |
 | 8 | `Requirements.txt` con `>=` | `requirements.txt` con las versiones exactas del `venv` probado |
 | 9 | `COQUI_TOS_AGREED` en el `.env` de la web-app | Va como variable de la API (ver «Ejecutar») |
+
+**Mejoras del equipo integradas (01/12/2026):**
+- **Tramo de la muestra.** En la web-app se elige el inicio y la duración (mm:ss) sobre la forma de onda, y el tramo queda resaltado. La API lo acota (inicio ≥ 0, de 5 a 90 s) y lo guarda en `meta.json` → `segment`, para repetir exactamente la misma extracción. Si el tramo queda fuera del archivo, el trabajo falla con un mensaje claro. El cuaderno de Colab tiene los mismos campos (`inicio_seg`, `duracion_seg`).
+- **Precarga del modelo** al arrancar la API (`PRELOAD_MODEL`). Se implementó con `lifespan`, porque `@app.on_event` está obsoleto en FastAPI.
+- Al integrarlas se conservaron las 9 correcciones de arriba.
 
 ## Google Colab (GPU gratuita) · `colab/VoiceStudio.ipynb`
 
@@ -128,7 +134,7 @@ venv\Scripts\activate
 python -m pytest -q tests
 ```
 
-Las pruebas no descargan modelos: simulan Demucs y XTTS. Comprueban la clave, los ids inválidos (incluido `..`), los formatos, el consentimiento, los metadatos, los trabajos después de un reinicio y la semilla y la velocidad.
+Las pruebas no descargan modelos: simulan Demucs y XTTS. Comprueban la clave, los ids inválidos (incluido `..`), los formatos, el consentimiento, los metadatos, el tramo (límites y `segment`), los trabajos después de un reinicio y la semilla y la velocidad.
 
 ## Integración con Makoto (siguiente paso)
 
@@ -146,6 +152,8 @@ Las pruebas no descargan modelos: simulan Demucs y XTTS. Comprueban la clave, lo
 | Demucs falla con errores de torchaudio o torchcodec | `pip install torchcodec`, o mantener `torch==2.8.0` y `torchaudio==2.8.0` |
 | `401 API key inválida` en la web-app | `VITE_API_KEY` de `web-app\.env` debe ser igual a `API_KEY` de la API. Reinicie `npm run dev` después de cambiar el `.env` |
 | `415 Formato no admitido` | Convierta el archivo a MP3, WAV, M4A o MP4 |
+| Al arrancar la API, la CPU sube durante 1–2 min | Es la precarga de XTTS (`PRELOAD_MODEL=1`). Para evitarla: `set PRELOAD_MODEL=0` |
+| «El tramo elegido queda fuera de la duración del archivo» | El inicio es mayor que la duración del archivo. Revise el inicio (mm:ss) |
 | La generación tarda varios minutos | Es normal en CPU. Con GPU NVIDIA, instale la variante CUDA de torch, o use el cuaderno de Colab |
 | Colab: «You must restart the runtime» al instalar | Entorno de ejecución → Reiniciar sesión y vuelva a ejecutar desde la celda 2 |
 | Colab: *CUDA out of memory* | Reinicie la sesión (XTTS usa ~4 GB de la T4) |

@@ -18,6 +18,10 @@ D-15 (01/12/2026): correcciones antes de integrarlo en Makoto (Tarjeta 4 · pant
   5. Metadatos completos (origen de la muestra, motor y versiones, parámetros, SHA-256) para la tesis.
   6. Los trabajos se guardan también en disco: si la API se reinicia, el estado de los terminados no se pierde.
   7. Tamaño máximo de subida y extensiones permitidas.
+
+Cambios del equipo integrados (01/12/2026):
+  · Tramo de la muestra (start + duration): se elige qué parte del audio o video se usa como referencia.
+  · Precarga del modelo al arrancar (PRELOAD_MODEL=1 por defecto) para que la primera generación no espere.
 Documentación OpenAPI (para generar clientes en .NET): http://localhost:8000/docs
 """
 import hashlib
@@ -30,6 +34,7 @@ import sys
 import threading
 import time
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -96,13 +101,30 @@ def versiones() -> dict:
     return out
 
 
-app = FastAPI(title="Voice Studio API", version="1.1", dependencies=[Depends(auth)])
-app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["*"], allow_headers=["*"])
-
 JOBS: dict[str, dict] = {}
 TTS_LOCK = threading.Lock()  # una generación a la vez (evita saturar GPU/RAM)
 _tts = None
 _latents: dict = {}  # huella de cada voz (se calcula una sola vez)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    """Precarga el modelo en segundo plano al arrancar, para que la primera generación no espere.
+    Desactívela con PRELOAD_MODEL=0 si necesita toda la CPU para otra cosa (o en las pruebas).
+    (Equipo, 01/12/2026. D-15: se usa «lifespan» porque @app.on_event está obsoleto en FastAPI.)"""
+    def cargar():
+        with TTS_LOCK:
+            try:
+                get_tts()
+            except Exception as e:  # sin modelo la API sigue funcionando: se cargará en la primera síntesis
+                print("No se pudo precargar el modelo:", e)
+    if os.getenv("PRELOAD_MODEL", "1") == "1":
+        threading.Thread(target=cargar, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Voice Studio API", version="1.2", dependencies=[Depends(auth)], lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["*"], allow_headers=["*"])
 
 
 # ---------- Tareas y tiempo restante ----------
@@ -210,11 +232,14 @@ def split_text(text: str, limit: int = 230) -> list[str]:
 
 
 # ---------- Extracción de voz ----------
-def extract_voice(src: Path, dst: Path, isolate: bool, on):
+def extract_voice(src: Path, dst: Path, isolate: bool, on, start: float = 0, length: float = MAX_SAMPLE_SECONDS):
     raw = dst.with_suffix(".raw.wav")
     on(2, "Extrayendo el audio…")
-    run(["ffmpeg", "-y", "-i", str(src), "-vn", "-t", str(MAX_SAMPLE_SECONDS),
+    # Equipo (01/12): solo el tramo elegido (desde «start», «length» segundos)
+    run(["ffmpeg", "-y", "-ss", str(start), "-i", str(src), "-vn", "-t", str(length),
          "-ac", "1", "-ar", "24000", str(raw)])
+    if duration(raw) < 1:
+        raise RuntimeError("El tramo elegido queda fuera de la duración del archivo.")
     if isolate:  # separa la voz de música/ruido con Demucs
         out = dst.parent / "demucs"
         on(10, "Separando la voz del fondo…")
@@ -230,15 +255,18 @@ def extract_voice(src: Path, dst: Path, isolate: bool, on):
     raw.unlink(missing_ok=True)
 
 
-def make_voice(job: str, vid: str, name: str, src: Path, isolate: bool, origin: str, archivo: str):
+def make_voice(job: str, vid: str, name: str, src: Path, isolate: bool, origin: str, archivo: str,
+               start: float = 0.0, length: float = MAX_SAMPLE_SECONDS):
     JOBS[job]["status"] = "processing"
     d = src.parent
     try:
-        extract_voice(src, d / "sample.wav", isolate, lambda p, s: progress(job, p, s))
+        extract_voice(src, d / "sample.wav", isolate, lambda p, s: progress(job, p, s), start, length)
         # D-15: trazabilidad de la muestra (origen, archivo, procesamiento y huellas) para la Metodología
         meta = {"id": vid, "name": name, "duration": duration(d / "sample.wav"),
                 "origin": origin, "source_file": archivo, "source_sha256": JOBS[job].get("source_sha256"),
                 "isolated": isolate, "separator": "demucs htdemucs (vocals)" if isolate else None,
+                # D-15: tramo usado (equipo, 01/12): permite repetir exactamente la misma extracción
+                "segment": {"start": start, "duration": length},
                 "max_sample_seconds": MAX_SAMPLE_SECONDS, "sample_sha256": sha256(d / "sample.wav"),
                 "created": ahora_iso(), "versions": versiones()}
         (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False))
@@ -251,7 +279,8 @@ def make_voice(job: str, vid: str, name: str, src: Path, isolate: bool, origin: 
 
 @app.post("/api/voices", status_code=202)
 async def create_voice(bg: BackgroundTasks, file: UploadFile = File(...), name: str = Form(...),
-                       consent: bool = Form(...), isolate: bool = Form(True), origin: str = Form("")):
+                       consent: bool = Form(...), isolate: bool = Form(True), origin: str = Form(""),
+                       start: float = Form(0), duration: float = Form(MAX_SAMPLE_SECONDS)):
     if not consent:
         raise HTTPException(400, "Debes confirmar que tienes permiso para usar esta voz.")
     if not name.strip():
@@ -262,6 +291,9 @@ async def create_voice(bg: BackgroundTasks, file: UploadFile = File(...), name: 
         raise HTTPException(415, f"Formato no admitido ({ext or 'sin extensión'}). Use: {', '.join(sorted(EXTENSIONES))}")
     if file.size is not None and file.size > MAX_UPLOAD_MB * 1024 * 1024:
         raise HTTPException(413, f"El archivo supera {MAX_UPLOAD_MB} MB.")
+    # Equipo (01/12): tramo dentro de límites (mínimo 5 s, máximo MAX_SAMPLE_SECONDS)
+    start = max(0.0, start)
+    duration = max(5.0, min(duration, MAX_SAMPLE_SECONDS))  # aquí «duration» es el largo del tramo (campo del formulario)
     vid = uuid.uuid4().hex[:12]
     d = DATA / "voices" / vid
     d.mkdir()
@@ -274,7 +306,7 @@ async def create_voice(bg: BackgroundTasks, file: UploadFile = File(...), name: 
     job = new_job()
     JOBS[job]["source_sha256"] = sha256(src)  # D-15: huella del archivo original (antes de borrarlo)
     bg.add_task(make_voice, job, vid, name.strip()[:80], src, isolate, origin.strip()[:300],
-                Path(file.filename or "").name[:200])
+                Path(file.filename or "").name[:200], start, duration)
     return {"job_id": job, "voice_id": vid}
 
 

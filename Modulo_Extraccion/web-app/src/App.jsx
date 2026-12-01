@@ -69,17 +69,38 @@ function Progress({ job }) {
   );
 }
 
+const MAX_SAMPLE = 90; // segundos; debe coincidir con MAX_SAMPLE_SECONDS de la API
+/* Acepta "90", "1:30" o "1:02:03" y devuelve segundos (NaN si no es válido) */
+const toSec = (t) => {
+  const p = String(t).trim().split(":").map(Number);
+  if (!String(t).trim() || p.length > 3 || p.some((n) => Number.isNaN(n) || n < 0)) return NaN;
+  return p.reduce((acc, n) => acc * 60 + n, 0);
+};
+
 const LANGS = [["es", "Español"], ["en", "English"], ["pt", "Português"], ["fr", "Français"], ["de", "Deutsch"], ["it", "Italiano"]];
 
-/* Forma de onda del archivo elegido, dibujada en el navegador */
-function Wave({ file }) {
+/* Forma de onda del archivo con el tramo elegido resaltado */
+function Wave({ file, start, dur, onLoad }) {
   const ref = useRef(null);
+  const [peaks, setPeaks] = useState(null);
+  const [total, setTotal] = useState(0);
+
+  // Duración total (rápido, sin decodificar el audio entero).
+  // D-15: el estado empieza en cero porque el padre monta un Wave nuevo por archivo (key); así no hay
+  // setState síncrono dentro del efecto (regla react-hooks/set-state-in-effect).
   useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    const g = c.getContext("2d");
-    g.clearRect(0, 0, c.width, c.height);
     if (!file) return;
+    const el = document.createElement(file.type.startsWith("video") ? "video" : "audio");
+    const url = URL.createObjectURL(file);
+    el.preload = "metadata";
+    el.onloadedmetadata = () => { setTotal(el.duration || 0); onLoad?.(el.duration || 0); };
+    el.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file, onLoad]);
+
+  // Forma de onda (solo archivos pequeños: decodificar uno largo gasta mucha RAM)
+  useEffect(() => {
+    if (!file || file.size > 40e6) return;
     let dead = false;
     (async () => {
       try {
@@ -87,19 +108,40 @@ function Wave({ file }) {
         const buf = await ac.decodeAudioData(await file.arrayBuffer());
         ac.close();
         if (dead) return;
-        const data = buf.getChannelData(0);
-        const bars = 110, step = Math.floor(data.length / bars), w = c.width / bars;
-        g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--signal");
+        const data = buf.getChannelData(0), bars = 110, step = Math.floor(data.length / bars), p = [];
         for (let i = 0; i < bars; i++) {
           let peak = 0;
           for (let j = 0; j < step; j += 40) peak = Math.max(peak, Math.abs(data[i * step + j] || 0));
-          const h = Math.max(3, peak * c.height * 0.95);
-          g.fillRect(i * w + 1, (c.height - h) / 2, w - 3, h);
+          p.push(peak);
         }
+        setPeaks(p);
       } catch { /* algunos vídeos no se pueden previsualizar: se procesan igual en el servidor */ }
     })();
     return () => { dead = true; };
   }, [file]);
+
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const g = c.getContext("2d");
+    g.clearRect(0, 0, c.width, c.height);
+    if (!total) return;
+    const css = getComputedStyle(document.documentElement);
+    const on = css.getPropertyValue("--signal"), off = css.getPropertyValue("--line");
+    if (!peaks) { // sin forma de onda: barra simple con el tramo marcado
+      g.fillStyle = off; g.fillRect(0, 55, c.width, 10);
+      g.fillStyle = on; g.fillRect((c.width * start) / total, 55, (c.width * Math.min(dur, total - start)) / total, 10);
+      return;
+    }
+    const w = c.width / peaks.length;
+    peaks.forEach((pk, i) => {
+      const t = (i / peaks.length) * total;
+      g.fillStyle = t >= start && t < start + dur ? on : off;
+      const h = Math.max(3, pk * c.height * 0.95);
+      g.fillRect(i * w + 1, (c.height - h) / 2, w - 3, h);
+    });
+  }, [peaks, total, start, dur]);
+
   return <canvas ref={ref} className="wave" width="880" height="120" aria-hidden="true" />;
 }
 
@@ -115,6 +157,12 @@ function Voices({ voices, refresh }) {
   const [err, setErr] = useState("");
   const input = useRef(null);
   const [job, setJob] = useState(null);
+  const [startTxt, setStartTxt] = useState("0:00");
+  const [durTxt, setDurTxt] = useState("1:30");
+  const [total, setTotal] = useState(0);
+  const st = toSec(startTxt), dur = toSec(durTxt);
+  const effDur = Math.min(dur, MAX_SAMPLE, total ? Math.max(0, total - st) : Infinity);
+  const rangeOk = st >= 0 && dur >= 5 && (!total || st < total - 1);
 
   const pick = (f) => {
     if (!f) return;
@@ -126,6 +174,7 @@ function Voices({ voices, refresh }) {
     try {
       const fd = new FormData();
       fd.append("file", file); fd.append("name", name); fd.append("consent", consent); fd.append("isolate", isolate); fd.append("origin", origin);
+      fd.append("start", st); fd.append("duration", Math.min(dur, MAX_SAMPLE));
       const { job_id } = await api("/api/voices", { method: "POST", body: fd });
       await waitJob(job_id, setJob);
       setMsg("Voz guardada. Ya puedes usarla en «Generar audio».");
@@ -151,7 +200,7 @@ function Voices({ voices, refresh }) {
         >
           <h2>{file ? file.name : "Arrastra un vídeo o un audio"}</h2>
           <p>{file ? "Pulsa para cambiar el archivo" : "MP4, MOV, MP3, WAV, M4A… Con 30 s a 2 min de voz clara funciona mejor."}</p>
-          <Wave file={file} />
+          <Wave key={file ? `${file.name}-${file.size}-${file.lastModified}` : "vacio"} file={file} start={st} dur={effDur} onLoad={setTotal} />
           <input ref={input} type="file" accept="audio/*,video/*" hidden onChange={(e) => pick(e.target.files[0])} />
         </div>
 
@@ -166,6 +215,22 @@ function Voices({ voices, refresh }) {
               <input id="vorig" type="text" value={origin} maxLength={300} placeholder="p. ej. video de YouTube (canal, título, minuto) o grabación propia"
                 onChange={(e) => setOrigin(e.target.value)} />
             </div>
+            <div className="row">
+              <div className="field">
+                <label htmlFor="vstart">Inicio del tramo (mm:ss)</label>
+                <input id="vstart" type="text" inputMode="numeric" value={startTxt} onChange={(e) => setStartTxt(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="vdur">Duración (mm:ss, máx. 1:30)</label>
+                <input id="vdur" type="text" inputMode="numeric" value={durTxt} onChange={(e) => setDurTxt(e.target.value)} />
+              </div>
+            </div>
+            <p className="msg">
+              {rangeOk
+                ? `Se usarán ${fmt(effDur)} a partir de ${fmt(st)}${total ? ` (el archivo dura ${fmt(total)})` : ""}.`
+                : "Revisa el inicio y la duración (mínimo 5 s, dentro del archivo)."}{" "}
+              Elige un tramo con una sola persona hablando y sin música: 30 a 60 s bastan.
+            </p>
             <label className="check">
               <input type="checkbox" checked={isolate} onChange={(e) => setIsolate(e.target.checked)} />
               Quitar música y ruido de fondo (más lento, mejor calidad)
@@ -174,7 +239,7 @@ function Voices({ voices, refresh }) {
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               Confirmo que tengo permiso de la persona para usar y clonar esta voz.
             </label>
-            <button className="btn" disabled={busy || !consent || !name.trim()} onClick={submit}>
+            <button className="btn" disabled={busy || !consent || !name.trim() || !rangeOk} onClick={submit}>
               {busy ? "Procesando…" : "Extraer y guardar voz"}
             </button>
           </>

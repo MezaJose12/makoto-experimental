@@ -17,11 +17,13 @@ sys.path.insert(0, str(RAIZ))
 def app(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("API_KEY", "clave-prueba")
+    monkeypatch.setenv("PRELOAD_MODEL", "0")   # las pruebas no cargan XTTS (2 GB)
     import main
     main = importlib.reload(main)
 
-    # Extracción simulada: copia el archivo subido como sample.wav
-    def extract_voice(src, dst, isolate, on):
+    # Extracción simulada: copia el archivo subido como sample.wav y recuerda el tramo pedido
+    def extract_voice(src, dst, isolate, on, start=0, length=90):
+        main.ULTIMO_TRAMO = (start, length)
         dst.write_bytes(src.read_bytes())
     monkeypatch.setattr(main, "extract_voice", extract_voice)
     monkeypatch.setattr(main, "duration", lambda p: 1.0)
@@ -120,3 +122,14 @@ def test_sintesis_usa_semilla_y_velocidad_y_guarda_metadatos(app, monkeypatch):
     assert meta["seed"] == 7 and meta["speed"] == 1.1 and meta["voice_origin"] == "Grabación propia"
     assert len(meta["audio_sha256"]) == 64
     assert c.get(f"/api/audio/{r2['job_id']}").headers["content-type"] == "audio/wav"
+
+
+@pytest.mark.parametrize("inicio, largo, esperado", [("12.5", "30", (12.5, 30.0)), ("-3", "2", (0.0, 5.0)), ("0", "500", (0.0, 90.0))])
+def test_tramo_se_acota_y_queda_en_los_metadatos(app, inicio, largo, esperado):
+    c = cliente(app)
+    r = c.post("/api/voices", files={"file": ("m.wav", b"RIFF", "audio/wav")},
+               data={"name": "x", "consent": "true", "isolate": "false", "start": inicio, "duration": largo})
+    assert r.status_code == 202
+    assert app.ULTIMO_TRAMO == esperado                     # mínimo 5 s, máximo MAX_SAMPLE_SECONDS, inicio ≥ 0
+    meta = c.get("/api/voices").json()[0]
+    assert (meta["segment"]["start"], meta["segment"]["duration"]) == esperado

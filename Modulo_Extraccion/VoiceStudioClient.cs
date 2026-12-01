@@ -7,7 +7,11 @@ namespace Makoto.Api.Services;
 
 public record VoiceDto(string Id, string Name, double Duration,
     // D-15: trazabilidad de la muestra
-    string? Origin, string? SourceFile, string? SourceSha256, bool? Isolated, string? SampleSha256, string? Created);
+    string? Origin, string? SourceFile, string? SourceSha256, bool? Isolated, string? SampleSha256, string? Created,
+    SegmentDto? Segment = null);
+
+/// Equipo (01/12): tramo del archivo original usado como muestra.
+public record SegmentDto(double Start, double Duration);
 
 /// D-15: metadatos de una pista generada (GET api/audio/{job}/meta).
 public record SpeechMetaDto(string JobId, string Engine, string Model, string VoiceId, string? VoiceName,
@@ -39,7 +43,9 @@ public class VoiceStudioClient(HttpClient http)
 
     /// consent debe reflejar la confirmación real del usuario final.
     public async Task<JobStarted> CreateVoiceAsync(Stream file, string fileName, string name,
-        bool consent, bool isolate = true, string origin = "", CancellationToken ct = default)
+        bool consent, bool isolate = true, string origin = "",
+        // Equipo (01/12): tramo de la muestra en segundos (la API lo acota a 5–90 s)
+        double start = 0, double duration = 90, CancellationToken ct = default)
     {
         using var form = new MultipartFormDataContent
         {
@@ -48,7 +54,9 @@ public class VoiceStudioClient(HttpClient http)
             { new StringContent(consent.ToString().ToLowerInvariant()), "consent" },
             { new StringContent(isolate.ToString().ToLowerInvariant()), "isolate" },
             // D-15: de dónde sale la muestra (se guarda en meta.json)
-            { new StringContent(origin), "origin" }
+            { new StringContent(origin), "origin" },
+            { new StringContent(start.ToString(System.Globalization.CultureInfo.InvariantCulture)), "start" },
+            { new StringContent(duration.ToString(System.Globalization.CultureInfo.InvariantCulture)), "duration" }
         };
         var r = await http.PostAsync("api/voices", form, ct);
         r.EnsureSuccessStatusCode();
