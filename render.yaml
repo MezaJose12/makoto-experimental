@@ -20,9 +20,12 @@ services:
       # URI de la rama «producción» de Neon (Neon → Connect → Pooled connection)
       - key: DATABASE_URL
         sync: false
-      # Clave del Dashboard hasta el JWT (T2-20): aleatoria, nadie la elige ni la escribe en Git
-      - key: Admin__ClaveTemporal
+      # T2-20: clave con la que se firman los JWT del panel (aleatoria; nadie la elige ni la escribe en Git)
+      - key: Jwt__Clave
         generateValue: true
+      # T2-20: contraseña inicial del usuario «admin» (mínimo 12 caracteres). Se guarda solo su hash.
+      - key: Admin__ContrasenaInicial
+        sync: false
       # Código que se entrega a los participantes en el laboratorio (sin él no se crean sesiones)
       - key: Estudio__CodigoAcceso
         sync: false

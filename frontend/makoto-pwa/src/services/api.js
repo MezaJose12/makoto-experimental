@@ -53,19 +53,25 @@ export const telemetria = {
 // T2-07: las URL de audio que devuelve la API son relativas (/api/...); en desarrollo la API está en otro puerto
 export const urlApi = (ruta) => `${BASE_URL}${ruta}`
 
-// ── Administrador (clave temporal hasta el login JWT de T2-20) ──
-const conClave = (clave) => ({ headers: { 'X-Admin-Key': clave } })
+// ── Administrador ──
+// T2-20: el panel usa el JWT del login (Authorization: Bearer). Reemplaza a la clave temporal X-Admin-Key.
+const autorizacion = (token) => ({ Authorization: `Bearer ${token}` })
+const conClave = (token) => ({ headers: autorizacion(token) })
+export const auth = {
+  login: (usuario, contrasena) => request('/api/auth/login', { method: 'POST', body: { usuario, contrasena } }),
+  sesion: (token) => request('/api/auth/sesion', conClave(token)),
+}
 export const admin = {
   condiciones: (clave) => request('/api/admin/condiciones', conClave(clave)),
   cuotas: (clave) => request('/api/admin/cuotas', conClave(clave)),
 }
 
 // ── D-15 · Voice Studio (A5 «Voz a partir de un audio») ──
-// El navegador solo habla con Makoto (clave del panel). Makoto reenvía a Colab con la clave de Voice Studio,
+// El navegador solo habla con Makoto (sesión JWT del panel). Makoto reenvía a Colab con la clave de Voice Studio,
 // que vive en Render y nunca llega aquí. Los audios se descargan como blob con la cabecera (no hay ?key=).
 const VS = '/api/admin/voice-studio'
 async function blobConClave(ruta, clave) {
-  const r = await fetch(`${BASE_URL}${ruta}`, { headers: { 'X-Admin-Key': clave } })
+  const r = await fetch(`${BASE_URL}${ruta}`, { headers: autorizacion(clave) })
   if (!r.ok) throw new ApiError(r.status, await r.json().catch(() => null))
   return r.blob()
 }
@@ -84,7 +90,7 @@ export const voiceStudio = {
   subirVoz: (clave, formulario, onAvance) => new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `${BASE_URL}${VS}/voces`)
-    xhr.setRequestHeader('X-Admin-Key', clave)
+    xhr.setRequestHeader('Authorization', `Bearer ${clave}`)
     xhr.upload.onprogress = (e) => e.lengthComputable && onAvance?.(Math.round((100 * e.loaded) / e.total))
     xhr.onload = () => {
       let datos = null

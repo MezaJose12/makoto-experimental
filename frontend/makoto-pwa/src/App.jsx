@@ -3,6 +3,7 @@ import ExperimentoView from './modules/experimento/ExperimentoView.jsx'
 import TestView from './modules/test/TestView.jsx'
 import DashboardView from './modules/dashboard/DashboardView.jsx'
 import VozDesdeAudioView from './modules/dashboard/VozDesdeAudioView.jsx'
+import PanelAdmin from './modules/dashboard/PanelAdmin.jsx'
 
 export default function App() {
   return (
@@ -16,9 +17,12 @@ export default function App() {
         <Routes>
           <Route path="/" element={<ExperimentoView />} />
           <Route path="/test" element={<TestView />} />
-          <Route path="/admin" element={<DashboardView />} />
-          {/* D-15: pantalla A5 · Voice Studio en Colab a través de Makoto */}
-          <Route path="/admin/voz-desde-audio" element={<VozDesdeAudioView />} />
+          {/* T2-20: todas las rutas del panel exigen sesión (A0 · login con JWT) */}
+          <Route path="/admin" element={<PanelAdmin />}>
+            <Route index element={<DashboardView />} />
+            {/* D-15: pantalla A5 · Voice Studio en Colab a través de Makoto */}
+            <Route path="voz-desde-audio" element={<VozDesdeAudioView />} />
+          </Route>
           <Route path="*" element={<p>Página no encontrada.</p>} />
         </Routes>
       </main>

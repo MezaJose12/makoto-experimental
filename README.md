@@ -21,7 +21,7 @@ makoto-experimental/
 │   │   ├── Data/               # MakotoDbContext, configuraciones, catálogo 2×3, cadena de conexión
 │   │   ├── Migrations/         # Migraciones de EF Core (se generan con dotnet ef)
 │   │   ├── Contracts/          # DTO: lo único que ve la PWA
-│   │   ├── Controllers/        # SesionesController (público) y AdminController (clave temporal)
+│   │   ├── Controllers/        # SesionesController (público), AuthController (login JWT) y AdminController
 │   │   ├── Services/           # AsignadorCondiciones: elige la celda 2×3 de cada participante (T2-05)
 │   │   ├── Security/           # Clave temporal del panel (hasta el JWT de T2-20)
 │   │   ├── Health/             # Comprobaciones de PostgreSQL y audios
@@ -87,8 +87,10 @@ Tablas (snake_case): `condiciones_vocales`, `sesiones_experimentales`, `datos_pa
 | `GET /api/sesiones/instrumento` | Test | Implementado (T2-08) · ítems de PETS (10) y Calidez (4) |
 | `POST /api/sesiones/{id}/pistas/{indice}/evaluacion` | Test | Implementado (T2-08) · cuestionario de una voz (solo escuchada completa, una vez, en orden) |
 | `POST /api/sesiones/{id}/finalizar` | Test | Implementado (T2-08) · ranking de voces, edad, género, experiencia y observaciones; cierra la sesión y devuelve el código |
-| `GET /api/admin/condiciones` | Dashboard | Implementado · cabecera `X-Admin-Key` |
-| `GET /api/admin/cuotas` | Dashboard | Implementado · cabecera `X-Admin-Key` |
+| `POST /api/auth/login` | Login del panel (A0) | T2-20 · `{usuario, contrasena}` → `{token, expiraUtc}` (JWT de 2 h) |
+| `GET /api/auth/sesion` | Panel | T2-20 · ¿sigue vigente el token? |
+| `GET /api/admin/condiciones` | Dashboard | Implementado · `Authorization: Bearer <token>` |
+| `GET /api/admin/cuotas` | Dashboard | Implementado · `Authorization: Bearer <token>` |
 | `GET /api/admin/telemetria` | Dashboard | Implementado (T2-10) · resumen por sesión: pistas escuchadas y verificadas, intentos, salidas, latencia |
 | `GET /api/admin/telemetria/{sesionId}` | Dashboard | Implementado (T2-10) · línea de tiempo de una sesión |
 
@@ -159,7 +161,9 @@ PowerShell no interpreta las comillas `\"` como `cmd`, por eso el `curl.exe` cop
 $r = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/sesiones -ContentType "application/json" -Body '{"consentimientoAceptado":true,"consentimientoVersion":"v1"}'
 $r                                                   # sesionId, estado, audioUrl
 Start-Process ("http://localhost:8080" + $r.audioUrl) # escucha el audio asignado
-Invoke-RestMethod -Uri http://localhost:8080/api/admin/cuotas -Headers @{ "X-Admin-Key" = "<ADMIN_CLAVE_TEMPORAL del .env>" }
+# T2-20: login del administrador y cuotas con el token
+$t = (Invoke-RestMethod -Method Post -Uri https://makoto-experimental.onrender.com/api/auth/login -ContentType "application/json" -Body '{"usuario":"admin","contrasena":"<Admin__ContrasenaInicial>"}').token
+Invoke-RestMethod -Uri https://makoto-experimental.onrender.com/api/admin/cuotas -Headers @{ Authorization = "Bearer $t" }
 ```
 
 En `cmd`:
@@ -179,7 +183,7 @@ Guion completo de la revisión: [docs/revisiones/REV-TEC-03.md](docs/revisiones/
 3. Envíe 30 sesiones simultáneas y compruebe el balanceo y el audio:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\revision\prueba-asignador.ps1 -ClaveAdmin <ADMIN_CLAVE_TEMPORAL> -Sesiones 30
+powershell -ExecutionPolicy Bypass -File tools\revision\prueba-asignador.ps1 -Contrasena <contraseña del admin> -Sesiones 30
 ```
 
 4. Borre las sesiones de prueba con `tools/revision/limpiar-pruebas.sql` (SQL Editor de Neon o psql) y vacíe de nuevo `NEON_DATABASE_URL`.
@@ -213,11 +217,12 @@ Al ser el mismo origen, no hace falta CORS ni escribir la URL de la API en la PW
    5. Render muestra el servicio `makoto-experimental` (Docker, Free, Ohio) y pide las variables con `sync: false`:
       - `DATABASE_URL`: la URI de producción del paso 1.
       - `Estudio__CodigoAcceso`: un código para los participantes, por ejemplo de 8 o más caracteres sin espacios.
-      - `Admin__ClaveTemporal` no se pide: Render la genera. Después la verá en el servicio → **Environment** → ojo junto al valor.
+      - `Admin__ContrasenaInicial`: la contraseña del usuario `admin` del panel (mínimo 12 caracteres). T2-20.
+      - `Jwt__Clave` no se pide: Render la genera (firma las sesiones del panel).
    6. **Deploy Blueprint**. El primer despliegue tarda unos 5–10 min (compila la PWA y .NET). Siga el progreso en el servicio → **Logs**.
    7. Si el nombre `makoto-experimental` ya está ocupado, Render agrega un sufijo a la URL. La URL final aparece arriba en el servicio.
    8. Para cambiar una variable después: servicio → Environment → Edit → Save, rebuild and deploy. No la edite en `render.yaml`.
-3. Espere a que termine el despliegue. El log debe mostrar la migración aplicada y «Audios certificados: 6 de 6», sin avisos de `Estudio:CodigoAcceso` ni de `Admin:ClaveTemporal`.
+3. Espere a que termine el despliegue. El log debe mostrar la migración aplicada y «Audios certificados: 6 de 6», sin avisos de `Estudio:CodigoAcceso` ni de `Jwt:Clave`, y «Administrador «admin» creado».
 4. Compruebe:
    - `https://<servicio>.onrender.com/health` → `Healthy`
    - `https://<servicio>.onrender.com/health/ready` → `postgresql` y `audios` en `Healthy`
@@ -233,7 +238,7 @@ Probar la imagen de Render en su equipo, contra el PostgreSQL local:
 
 ```powershell
 docker build -f Dockerfile.render -t makoto-render .
-docker run --rm -p 8081:8080 --network makoto_default -e Admin__ClaveTemporal=clave-local-larga-de-prueba-123 -e ConnectionStrings__Default="Host=postgres;Port=5432;Database=makoto;Username=makoto;Password=<la del .env>" makoto-render
+docker run --rm -p 8081:8080 --network makoto_default -e Jwt__Clave=clave-local-larga-de-prueba-de-32-caracteres-o-mas -e Admin__ContrasenaInicial=contrasena-local-123 -e ConnectionStrings__Default="Host=postgres;Port=5432;Database=makoto;Username=makoto;Password=<la del .env>" makoto-render
 # http://localhost:8081  (sin HTTPS en local; HSTS solo se activa detrás de Render)
 ```
 
@@ -242,7 +247,8 @@ docker run --rm -p 8081:8080 --network makoto_default -e Admin__ClaveTemporal=cl
 | Qué | Dónde vive | Nunca en |
 | --- | --- | --- |
 | URI de Neon (usuario y contraseña) | `.env` local (rama desarrollo) y Render → Environment (rama producción) | `.env.example`, `appsettings*.json`, `render.yaml`, código, capturas |
-| Clave del Dashboard | `.env` local y Render (generada aleatoria) | PWA, código, Git |
+| Clave de firma JWT (`Jwt__Clave`) | Render (generada aleatoria) y `.env` local | PWA, código, Git |
+| Contraseña del administrador | Render (`Admin__ContrasenaInicial`); en la base solo su hash PBKDF2 | PWA, código, Git, capturas |
 | Código del estudio | Render y el enlace o QR que se entrega en el laboratorio | Código de la PWA |
 | Contraseña del PostgreSQL local | `.env` | Git |
 
@@ -266,10 +272,29 @@ Medidas en el código:
 Buscar secretos en todo el historial antes de cada revisión:
 
 ```powershell
-git log -p --all | Select-String -Pattern "npg_|neon\.tech|ClaveTemporal=|PASSWORD=" | Select-Object -First 20
+git log -p --all | Select-String -Pattern "npg_|neon\.tech|ClaveTemporal=|ContrasenaInicial=|PASSWORD=" | Select-Object -First 20
 ```
 
 Solo deben aparecer valores de ejemplo (`cambie_esta_clave…`) o vacíos.
+
+## Login del administrador (T2-20 · Figma A0)
+
+El panel (`/admin`, incluida la pantalla A5) exige iniciar sesión con usuario y contraseña. Reemplaza a la clave temporal `X-Admin-Key`, que ya no se acepta.
+
+- **JWT HS256** (RFC 7519) firmado con `Jwt__Clave`, válido 2 horas. Lleva emisor, audiencia, rol `Admin` y vencimiento. Se valida con comparación de tiempo constante y se rechazan `alg: none` y otros algoritmos. Lo emite y valida `Security/TokenAdmin.cs`, sin paquetes externos.
+- **Contraseña:** solo se guarda su hash PBKDF2-SHA256 (sal aleatoria, 100 000 iteraciones) en `administradores.password_hash`.
+- **Bloqueo:** tras 5 intentos fallidos la cuenta se bloquea 1 minuto (`423`). Además hay un límite de 10 intentos por minuto y por IP (`429`). El mensaje no revela si el usuario existe.
+- **PWA:** el token se guarda solo en la pestaña (`sessionStorage`). Al cerrar la pestaña, o tras 2 h, se vuelve a pedir el login. Botón «Cerrar sesión».
+
+**Puesta en marcha en Render:**
+1. Environment → agregue `Admin__ContrasenaInicial` (mínimo 12 caracteres, no la comparta en capturas) y `Jwt__Clave` (pulse *Generate*, o escriba 40+ caracteres aleatorios).
+2. Puede borrar `Admin__ClaveTemporal`: ya no se usa.
+3. **Manual Deploy.** El log debe decir «Administrador «admin» creado con Admin:ContrasenaInicial».
+4. Abra `https://makoto-experimental.onrender.com/admin` → usuario `admin` y la contraseña.
+
+**¿Olvidó la contraseña o quiere cambiarla?** Ponga la nueva en `Admin__ContrasenaInicial`, agregue `Admin__RestablecerContrasena=true`, despliegue, entre, y vuelva a ponerla en `false` (o bórrela) y despliegue otra vez.
+
+No requiere migración: la tabla `administradores` existe desde la migración inicial.
 
 ## Test por voz y comparación final (T2-08)
 
@@ -344,7 +369,7 @@ Correcciones aplicadas antes de integrarlo (01/12/2026):
 ### Desde el panel de Makoto (pantalla A5 · `/admin/voz-desde-audio`)
 
 ```
-Navegador (admin) ──X-Admin-Key──▶ Makoto (Render) ──X-API-Key──▶ Voice Studio (Colab, túnel https)
+Navegador (admin) ──JWT──▶ Makoto (Render) ──X-API-Key──▶ Voice Studio (Colab, túnel https)
 ```
 
 El navegador solo habla con Makoto. Makoto reenvía al túnel de Colab con `VoiceStudio__ApiKey`, que vive solo en Render: ni la clave ni la URL llegan al JavaScript y la CSP sigue en `'self'`.
@@ -363,7 +388,7 @@ El navegador solo habla con Makoto. Makoto reenvía al túnel de Colab con `Voic
 
 La URL del túnel cambia cada vez que se ejecuta la celda 5. Vuelva a pegarla en el panel.
 
-**Endpoints** (todos con `X-Admin-Key`, límite propio de 120 solicitudes por minuto por IP):
+**Endpoints** (todos con la sesión del administrador, `Authorization: Bearer`, límite propio de 120 solicitudes por minuto por IP):
 
 | Método | Ruta `/api/admin/voice-studio/…` | Hace |
 | --- | --- | --- |
@@ -450,7 +475,13 @@ También puede definir la variable de entorno `DATABASE_URL` con la URI que entr
 | `Audios__Ruta` | Carpeta de audios | `/app/datos/audios` |
 | `Cors__Origenes__0` | Origen permitido de la PWA | `http://localhost:5173` |
 | `PORT` | Puerto, si la plataforma lo define (Render) | `8080` |
-| `Admin__ClaveTemporal` | Clave del Dashboard hasta el JWT (T2-20) | (secreto) |
+| `Jwt__Clave` | T2-20: firma los JWT del panel (mínimo 32 caracteres). Render la genera | (secreto) |
+| `Jwt__MinutosValidez` | T2-20: duración de la sesión del panel | `120` |
+| `Admin__Usuario` | T2-20: usuario del panel que se crea al arrancar | `admin` |
+| `Admin__ContrasenaInicial` | T2-20: contraseña de ese usuario (mínimo 12). Solo se usa para crearlo o restablecerlo | (secreto) |
+| `Admin__RestablecerContrasena` | T2-20: `true` vuelve a poner la contraseña inicial y quita el bloqueo (después, `false`) | `false` |
+| `Seguridad__LoginIntentosMaximos` / `Seguridad__LoginBloqueoSegundos` | T2-20: bloqueo de la cuenta tras N fallos | `5` / `60` |
+| `Seguridad__LoginSolicitudesPorMinuto` | T2-20: intentos de login por IP y minuto (`429`) | `10` |
 | `Estudio__CodigoAcceso` | Código que se entrega a los participantes; vacío = sin código | (secreto) |
 | `Estudio__ReservaMinutos` | Minutos antes de liberar la plaza de una sesión abandonada | `30` |
 | `Database__AplicarMigraciones` | Aplica migraciones al arrancar (por defecto `true`) | `true` |
@@ -506,7 +537,7 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 ## Verificación de REV-TEC 02
 
 - [ ] La migración crea las 8 tablas y siembra las 6 condiciones (en local y en Neon).
-- [ ] `GET /api/admin/condiciones` con `X-Admin-Key` devuelve las 6 celdas; sin la clave, `401`.
+- [ ] `GET /api/admin/condiciones` con sesión (antes `X-Admin-Key`, desde T2-20 JWT) devuelve las 6 celdas; sin ella, `401`.
 - [ ] `/openapi/v1.json` muestra todos los endpoints con sus esquemas.
 - [ ] La PWA (`npm run dev`) muestra las cuotas en el Dashboard y el aviso 501 en el Experimento.
 - [ ] La CI termina en verde: back-end, PWA y Docker Compose (o `tools\verificar.ps1`).
@@ -554,6 +585,11 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 | `dotnet ef`: «No project was found» | El comando se ejecutó fuera de `backend/Makoto.Api`. Desde la raíz del repositorio: `dotnet ef migrations add <Nombre> --project backend/Makoto.Api`. |
 | `GET …/pistas/2/audio` responde `409 Pista bloqueada` | Es lo esperado: la voz 2 se desbloquea cuando la PWA avisa que la voz 1 terminó (`POST …/pistas/1/fin`). |
 | Tras actualizar a T2-07, la API falla con `column s.orden_condiciones does not exist` | Falta la migración: `dotnet ef migrations add OrdenIntraSujeto` en `backend/Makoto.Api` y volver a arrancar. |
+| Panel: «Login no configurado» (`503`) | Falta `Jwt__Clave` (mínimo 32 caracteres) en Render → Environment. Agréguela y despliegue |
+| Panel: «Usuario o contraseña incorrectos» con la contraseña correcta | La cuenta se creó con otra `Admin__ContrasenaInicial`, o no se creó (el log dice «nadie puede entrar al panel»). Use `Admin__RestablecerContrasena=true` (ver «Login del administrador») |
+| Panel: «Cuenta bloqueada» (`423`) | 5 intentos fallidos: espere 1 minuto. Si fue otra persona, cambie la contraseña |
+| Panel: vuelve al login solo | La sesión dura 2 h y vive en la pestaña: al cerrarla o vencer se pide de nuevo. También pasa si se cambió `Jwt__Clave` (invalida todas las sesiones) |
+| `prueba-asignador.ps1`: «no se encuentra el parámetro ClaveAdmin» | Desde T2-20 se usa `-Contrasena <contraseña del admin>` (y `-Usuario`, por defecto `admin`) |
 | Panel de voces: «Falta VoiceStudio__ApiKey en el servidor» | Agréguela en Render → Environment (o `VOICE_STUDIO_API_KEY` en `.env`) y despliegue de nuevo |
 | Panel de voces: «Voice Studio rechazó la clave» o `502` | `VoiceStudio__ApiKey` (Render) y `API_KEY` (celda 4 de Colab) no son iguales. Corrija una y, si cambió Colab, vuelva a ejecutar la celda 5 y pegue la URL nueva |
 | Panel de voces: «No responde» o `503` | Colab se apagó o la URL cambió. Ejecute la celda 5 de `VoiceStudio_API.ipynb` y pegue la URL nueva |
@@ -599,3 +635,12 @@ Para la revisión con el Tutor 2, la misma verificación contra Neon: ver [docs/
 - [ ] Al recargar en mitad del Test se retoma en el mismo punto.
 - [ ] `tools/revision/resultados.sql` devuelve una fila por voz con PETS y Calidez.
 - [ ] `dotnet test` en verde (`EvaluacionDeVoz_…`, `Finalizar_…`, `CatalogoInstrumentosTests`).
+
+## Verificación de T2-20 (login del administrador)
+
+- [ ] `https://makoto-experimental.onrender.com/admin` muestra «Acceso del administrador» (A0).
+- [ ] Con la contraseña correcta entra al Dashboard; la barra dice «Sesión: admin · vence a las …».
+- [ ] Una contraseña incorrecta dice «Quedan N intentos»; a la quinta, «Cuenta bloqueada» durante 1 minuto.
+- [ ] `GET /api/admin/cuotas` sin token, con un token falso o con `X-Admin-Key` responde `401`.
+- [ ] «Cerrar sesión» vuelve al login; recargar la página mantiene la sesión mientras no venza.
+- [ ] En la base, `SELECT usuario, left(password_hash, 22) FROM administradores;` muestra `pbkdf2-sha256$100000$`, nunca la contraseña.

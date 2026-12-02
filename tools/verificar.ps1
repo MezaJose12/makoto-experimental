@@ -90,11 +90,13 @@ if (-not $SinDocker) {
             try { $listo = Invoke-RestMethod http://localhost:8080/health/ready; Registrar "/health/ready" ($listo.estado -eq "Healthy") ($listo.componentes | ConvertTo-Json -Compress) }
             catch { Registrar "/health/ready" $false $_.Exception.Message }
             try {
-                $condiciones = @(Invoke-RestMethod http://localhost:8080/api/admin/condiciones -Headers @{ "X-Admin-Key" = "cambie_esta_clave_admin" } | ForEach-Object { $_ })
+                # T2-20: login con la contraseña de ejemplo de .env.example → token JWT
+                $login = Invoke-RestMethod -Method Post http://localhost:8080/api/auth/login -ContentType "application/json" -Body '{"usuario":"admin","contrasena":"cambie_esta_contrasena"}'
+                $condiciones = @(Invoke-RestMethod http://localhost:8080/api/admin/condiciones -Headers @{ Authorization = "Bearer $($login.token)" } | ForEach-Object { $_ })
                 Registrar "6 condiciones sembradas" ($condiciones.Count -eq 6) "($($condiciones.Count))"
             } catch { Registrar "6 condiciones sembradas" $false $_.Exception.Message }
             # 60 sesiones simultáneas sobre una base vacía deben quedar exactamente 10 por celda
-            powershell -ExecutionPolicy Bypass -File tools/revision/prueba-asignador.ps1 -ClaveAdmin cambie_esta_clave_admin -Sesiones 60
+            powershell -ExecutionPolicy Bypass -File tools/revision/prueba-asignador.ps1 -Contrasena cambie_esta_contrasena -Sesiones 60
             Registrar "Concurrencia: 60 sesiones → 10 por celda y audio MP3" ($LASTEXITCODE -eq 0)
         } else {
             docker @compose logs backend

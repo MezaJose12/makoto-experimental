@@ -16,14 +16,15 @@ namespace Makoto.Api.Controllers;
 /// <summary>
 /// D-15 · Puente entre el panel de Makoto y Voice Studio (Modulo_Extraccion), que corre en Colab o en una PC.
 ///
-/// El navegador del administrador NUNCA habla directo con Colab: llama a Makoto (misma clave del panel)
+/// El navegador del administrador NUNCA habla directo con Colab: llama a Makoto (con su sesión JWT)
 /// y Makoto reenvía la solicitud con la clave de Voice Studio, que solo vive en Render → Environment.
 /// Así la URL del túnel y la clave no quedan en el JavaScript, y la CSP de la PWA sigue en 'self'.
 /// </summary>
 [ApiController]
 [Route("api/admin/voice-studio")]
 [Produces("application/json")]
-[ClaveAdminTemporal]
+// T2-20: JWT del administrador (antes la clave temporal X-Admin-Key)
+[AdminAutenticado]
 // D-15: política propia: el avance de un trabajo se consulta cada 2 s y superaría el límite de 30/min del panel
 [EnableRateLimiting("voice-studio")]
 public partial class VoiceStudioController(VoiceStudioConexion conexion, IHttpClientFactory clientes,

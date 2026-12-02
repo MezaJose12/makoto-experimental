@@ -14,11 +14,15 @@ Las sesiones se crean con consentimientoVersion = "prueba-rev-tec-03" para poder
 después con tools/revision/limpiar-pruebas.sql.
 
 Uso (desde la raíz del repo, con la API levantada):
-  powershell -ExecutionPolicy Bypass -File tools\revision\prueba-asignador.ps1 -ClaveAdmin <clave> [-Sesiones 30] [-Api http://localhost:8080] [-CodigoAcceso <código>]
+  powershell -ExecutionPolicy Bypass -File tools\revision\prueba-asignador.ps1 -Contrasena <contraseña del admin> [-Usuario admin] [-Sesiones 30] [-Api https://makoto-experimental.onrender.com] [-CodigoAcceso <código>]
+
+T2-20: el panel usa JWT. El script inicia sesión con usuario y contraseña (POST /api/auth/login)
+y envía el token en «Authorization: Bearer». Ya no existe -ClaveAdmin (X-Admin-Key).
 #>
 param(
     [string]$Api = "http://localhost:8080",
-    [Parameter(Mandatory = $true)][string]$ClaveAdmin,
+    [Parameter(Mandatory = $true)][string]$Contrasena,
+    [string]$Usuario = "admin",
     [int]$Sesiones = 30,
     [string]$CodigoAcceso = ""
 )
@@ -27,7 +31,10 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Net.Http
 # .NET Framework (PowerShell 5.1) abre solo 2 conexiones por servidor: sin esto no habría concurrencia real
 [Net.ServicePointManager]::DefaultConnectionLimit = 200
-$cabeceraAdmin = @{ "X-Admin-Key" = $ClaveAdmin }
+# T2-20: login del administrador → token JWT
+$login = Invoke-RestMethod -Method Post -Uri "$Api/api/auth/login" -ContentType "application/json; charset=utf-8" `
+    -Body ([Text.Encoding]::UTF8.GetBytes((@{ usuario = $Usuario; contrasena = $Contrasena } | ConvertTo-Json -Compress)))
+$cabeceraAdmin = @{ Authorization = "Bearer $($login.token)" }
 
 # En Windows PowerShell 5.1, Invoke-RestMethod entrega el arreglo JSON como un solo objeto;
 # recorrerlo aquí garantiza una lista de 6 celdas en ambas versiones.

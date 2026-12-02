@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Makoto.Api.Data;
 using Makoto.Api.Health;
+using Makoto.Api.Security;
 using Makoto.Api.Services;
 using Makoto.Api.Services.VoiceStudio;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -35,6 +36,9 @@ builder.Services.AddSingleton(new AudiosOptions(rutaAudios));
 // T2-05: Asignador de condiciones (balanceo 2×3 con candado de PostgreSQL), uno por solicitud
 builder.Services.AddScoped<AsignadorCondiciones>();
 
+// T2-20: JWT del administrador (clave en Jwt:Clave, ≥ 32 caracteres; Render la genera)
+builder.Services.AddSingleton(TokenAdmin.DesdeConfiguracion(builder.Configuration));
+
 // D-15: Voice Studio (Modulo_Extraccion en Colab o en una PC). Makoto le reenvía las solicitudes del panel
 // con VoiceStudio:ApiKey; la URL del túnel se guarda desde el panel (tabla «ajustes»).
 // 10 min de tiempo máximo: subir un video de 100 MB por el túnel puede tardar.
@@ -66,6 +70,15 @@ builder.Services.AddRateLimiter(o =>
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         }));
+    // T2-20: login: 10 intentos por minuto y por IP (además del bloqueo de la cuenta tras 5 fallos)
+    o.AddPolicy("login", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "sin-ip",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = builder.Configuration.GetValue("Seguridad:LoginSolicitudesPorMinuto", 10),
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
     // D-15: el panel de voces consulta el avance cada 2 s (30/min no alcanza). La clave sigue siendo obligatoria.
     o.AddPolicy("voice-studio", http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "sin-ip",
@@ -91,6 +104,8 @@ if (app.Configuration.GetValue("Database:AplicarMigraciones", true))
     var db = scope.ServiceProvider.GetRequiredService<MakotoDbContext>();
     await db.Database.MigrateAsync();
     await SincronizadorCertificacion.SincronizarAsync(db, rutaAudios, app.Logger);
+    // T2-20: crea (o restablece) la cuenta del panel con Admin:ContrasenaInicial
+    await SembradorAdministrador.SembrarAsync(db, app.Configuration, app.Logger);
 }
 
 if (app.Environment.IsDevelopment())
@@ -104,8 +119,9 @@ else
     // T2-18: avisos en el log de Render si la configuración deja el estudio abierto
     if (string.IsNullOrEmpty(app.Configuration["Estudio:CodigoAcceso"]))
         app.Logger.LogWarning("Estudio:CodigoAcceso está vacío: cualquiera que tenga la URL puede crear sesiones y llenar las cuotas.");
-    if ((app.Configuration["Admin:ClaveTemporal"]?.Length ?? 0) < 24)
-        app.Logger.LogWarning("Admin:ClaveTemporal falta o tiene menos de 24 caracteres: use una clave larga y aleatoria.");
+    // T2-20: sin Jwt:Clave nadie puede iniciar sesión en el panel
+    if (!app.Services.GetRequiredService<TokenAdmin>().Configurado)
+        app.Logger.LogWarning("Jwt:Clave falta o tiene menos de 32 caracteres: el login del panel no funcionará.");
 }
 
 // T2-18: cabeceras de seguridad en todas las respuestas (API y PWA).

@@ -8,11 +8,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Makoto.Api.Controllers;
 
-/// <summary>Endpoints del Dashboard. Protegidos con la clave temporal hasta el login JWT (T2-20).</summary>
+/// <summary>Endpoints del Dashboard. Protegidos con el JWT del administrador (T2-20).</summary>
 [ApiController]
 [Route("api/admin")]
 [Produces("application/json")]
-[ClaveAdminTemporal]
+// T2-20: JWT del administrador (antes la clave temporal X-Admin-Key)
+[AdminAutenticado]
 // T2-18: máximo de solicitudes por minuto y por IP (Program.cs, política "admin") contra la fuerza bruta
 [EnableRateLimiting("admin")]
 public class AdminController(MakotoDbContext db) : ControllerBase

@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -19,14 +20,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             "Host=127.0.0.1;Port=1;Database=inexistente;Username=x;Password=x");
         Environment.SetEnvironmentVariable("Cors__Origenes__0", OrigenPermitido);
         Environment.SetEnvironmentVariable("Database__AplicarMigraciones", "false");
-        Environment.SetEnvironmentVariable("Admin__ClaveTemporal", ClaveAdmin);
+        // T2-20: el panel usa JWT; las pruebas firman sus tokens con esta misma clave
+        Environment.SetEnvironmentVariable("Jwt__Clave", ClaveJwt);
         // T2-05: con un código de estudio configurado, iniciar sesión sin él debe rechazarse
         Environment.SetEnvironmentVariable("Estudio__CodigoAcceso", CodigoEstudio);
     }
 
     public const string CodigoEstudio = "codigo-de-prueba";
 
-    public const string ClaveAdmin = "clave-de-prueba";
+    public const string ClaveJwt = "clave-jwt-de-prueba-con-mas-de-32-caracteres";
+
+    /// <summary>T2-20: token válido de administrador (firmado con la clave de las pruebas).</summary>
+    public static string TokenAdmin() =>
+        new Makoto.Api.Security.TokenAdmin(ClaveJwt, TimeSpan.FromMinutes(5)).Emitir(1, "admin", "Admin").Token;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Production");
 }
@@ -79,17 +85,43 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.False(rechazada.Headers.Contains("Access-Control-Allow-Origin"));
     }
 
+    // T2-20: sin token, con un token falso o con la antigua clave temporal, el panel responde 401
     [Theory]
     [InlineData(null)]
-    [InlineData("clave-incorrecta")]
-    public async Task Admin_SinClaveValida_Responde401(string? clave)
+    [InlineData("Bearer abc.def.ghi")]
+    [InlineData("Bearer eyJhbGciOiJub25lIn0.eyJyb2xlIjoiQWRtaW4ifQ.")]
+    [InlineData("X-Admin-Key")]
+    public async Task Admin_SinTokenValido_Responde401(string? autorizacion)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, "/api/admin/cuotas");
-        if (clave is not null) request.Headers.Add("X-Admin-Key", clave);
+        if (autorizacion == "X-Admin-Key") request.Headers.Add("X-Admin-Key", "clave-de-prueba");
+        else if (autorizacion is not null) request.Headers.TryAddWithoutValidation("Authorization", autorizacion);
 
         var response = await factory.CreateClient().SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("Bearer", response.Headers.WwwAuthenticate.Single().Scheme);
+    }
+
+    // T2-20: el login valida los datos antes de consultar la base
+    [Fact]
+    public async Task Login_SinDatos_Responde400()
+    {
+        var response = await factory.CreateClient().PostAsJsonAsync("/api/auth/login", new { usuario = "", contrasena = "" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SesionAdmin_ConTokenValido_DevuelveElUsuario()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/auth/sesion");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ApiFactory.TokenAdmin());
+
+        var response = await factory.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("\"usuario\":\"admin\"", await response.Content.ReadAsStringAsync());
     }
 
     // T2-08: ya no quedan endpoints 501. Los errores de validación también salen como ProblemDetails.
@@ -216,7 +248,7 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         {
             Content = new StringContent($$"""{"url":"{{url}}"}""", System.Text.Encoding.UTF8, "application/json")
         };
-        request.Headers.Add("X-Admin-Key", ApiFactory.ClaveAdmin);
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ApiFactory.TokenAdmin());
 
         var response = await factory.CreateClient().SendAsync(request);
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { voiceStudio } from '../../services/api.js'
 
 // D-15 · Pantalla A5 «Voz a partir de un audio» (Figma). Usa Voice Studio (Modulo_Extraccion) en Colab:
@@ -7,9 +7,7 @@ import { voiceStudio } from '../../services/api.js'
 //  2. Extraer: sube un audio o video, elige el tramo (5–90 s) y Voice Studio limpia la voz con Demucs.
 //  3. Voces: escuchar la muestra o borrarla.
 //  4. Generar: el guion con esa voz (XTTS-v2), con semilla y velocidad; descarga WAV y metadatos JSON.
-// La clave del panel se guarda solo en esta pestaña (sessionStorage), igual que en el Dashboard.
-const leerClave = () => { try { return sessionStorage.getItem('makoto-admin') ?? '' } catch { return '' } }
-const guardarClave = (c) => { try { sessionStorage.setItem('makoto-admin', c) } catch { /* sin almacenamiento */ } }
+// T2-20: llega con la sesión iniciada (PanelAdmin). «clave» es el JWT que va en Authorization: Bearer.
 
 const MAX_MUESTRA = 90                 // = MAX_SAMPLE_SECONDS de Voice Studio
 const MAX_SUBIDA = 100 * 1024 * 1024   // el túnel de Colab (Cloudflare) corta a los 100 MB
@@ -27,7 +25,7 @@ const aSegundos = (t) => {
   if (!String(t).trim() || p.length > 3 || p.some((n) => Number.isNaN(n) || n < 0)) return NaN
   return p.reduce((acc, n) => acc * 60 + n, 0)
 }
-const mensaje = (e) => (e?.status === 401 ? 'Clave del panel incorrecta.' : e?.message || 'Error desconocido')
+const mensaje = (e) => (e?.status === 401 ? 'La sesión venció. Vuelva a iniciar sesión.' : e?.message || 'Error desconocido')
 
 /** Consulta el avance de un trabajo de Voice Studio cada 2 s hasta que termina. */
 async function esperarTrabajo(clave, id, alAvanzar, vivo) {
@@ -425,8 +423,7 @@ async function consultar(clave) {
 }
 
 export default function VozDesdeAudioView() {
-  const [clave, setClave] = useState(leerClave)
-  const [claveTxt, setClaveTxt] = useState('')
+  const { token: clave, salir } = useOutletContext()
   const [estado, setEstado] = useState(null)
   const [voces, setVoces] = useState([])
   const [error, setError] = useState('')
@@ -434,16 +431,15 @@ export default function VozDesdeAudioView() {
   // Estado de la conexión y voces; el resultado se aplica con «aplicar» (lo usan el efecto y los botones)
   const aplicar = useCallback((r) => {
     if (r.error) {
-      if (r.error.status === 401) { setClave(''); guardarClave('') }
+      if (r.error.status === 401) { salir(); return }
       setError(mensaje(r.error))
       return
     }
     setEstado(r.estado); setVoces(r.voces); setError('')
-  }, [])
+  }, [salir])
   const recargar = useCallback(async (c) => aplicar(await consultar(c)), [aplicar])
 
   useEffect(() => {
-    if (!clave) return
     let vivo = true
     consultar(clave).then((r) => { if (vivo) aplicar(r) })
     return () => { vivo = false }
@@ -452,21 +448,6 @@ export default function VozDesdeAudioView() {
   async function borrar(id) {
     try { await voiceStudio.borrarVoz(clave, id); setVoces((vs) => vs.filter((v) => v.id !== id)) }
     catch (e) { setError(mensaje(e)) }
-  }
-
-  if (!clave) {
-    return (
-      <section className="tarjeta">
-        <Link to="/admin" className="nota">← Dashboard</Link>
-        <h1>Voz a partir de un audio</h1>
-        <form className="fila" onSubmit={(e) => { e.preventDefault(); guardarClave(claveTxt); setClave(claveTxt) }}>
-          <label htmlFor="vs-clave">Clave de administrador</label>
-          <input id="vs-clave" type="password" value={claveTxt} onChange={(e) => setClaveTxt(e.target.value)} autoComplete="off" />
-          <button disabled={!claveTxt}>Entrar</button>
-        </form>
-        {error && <p role="alert" className="error">{error}</p>}
-      </section>
-    )
   }
 
   const conectado = !!estado?.conectado
