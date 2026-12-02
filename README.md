@@ -559,6 +559,7 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 | Panel de voces: «No responde» o `503` | Colab se apagó o la URL cambió. Ejecute la celda 5 de `VoiceStudio_API.ipynb` y pegue la URL nueva |
 | Panel de voces: «URL no válida» | Pegue solo `https://xxxx.trycloudflare.com`, sin rutas ni `?…`. En producción no se acepta `http://` |
 | Tras actualizar a D-15, `relation "ajustes" does not exist` | Falta la migración: `dotnet ef migrations add AjustesVoiceStudio --project backend/Makoto.Api` |
+| Panel de voces: «Not Found» al generar (o falta el JSON de metadatos) | En Colab está el `main.py` antiguo (el de la carpeta del Escritorio), que no tiene `/api/audio/{id}/meta` ni el campo `origin`. Suba `Modulo_Extraccion/main.py` del repo en la celda 2 (responda `s` para reemplazarlo), ejecute la celda 5 y pegue la URL nueva |
 | Subir un video: `413` | El túnel de Colab admite hasta 100 MB. Recorte el video o extraiga solo el audio |
 | Certificación rechazada por duración | Ajuste `velocidad` por voz en `config.json` y repita `generar` y `certificar`. |
 

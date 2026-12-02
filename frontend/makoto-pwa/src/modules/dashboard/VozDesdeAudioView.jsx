@@ -352,7 +352,8 @@ function Generar({ clave, voces, deshabilitado }) {
       const r = await esperarTrabajo(clave, trabajo,
         (t) => setAvance({ etiqueta: t.stage || 'Generando', pct: Math.round(t.progress ?? 0), eta: t.eta }), vivo)
       if (!vivo.current) return
-      const meta = await voiceStudio.metadatos(clave, trabajo)
+      // D-15: los metadatos son opcionales (un main.py antiguo en Colab no tiene /api/audio/{id}/meta)
+      const meta = await voiceStudio.metadatos(clave, trabajo).catch(() => null)
       if (vivo.current) setResultado({ trabajo, duracion: r?.duration, meta, voz: voz.name })
     } catch (err) {
       if (vivo.current) setError(mensaje(err))
@@ -404,10 +405,10 @@ function Generar({ clave, voces, deshabilitado }) {
         <div className="vs-resultado">
           <p><strong>Listo:</strong> {resultado.voz} · {tiempo(resultado.duracion)} · semilla {resultado.meta?.seed} · velocidad {resultado.meta?.speed}×</p>
           <AudioProtegido cargar={cargarAudio} nombreDescarga={`${base}.wav`} />
-          <p className="nota">
+          {resultado.meta ? <p className="nota">
             <a href={urlMeta} download={`${base}.json`}>Descargar metadatos (JSON)</a> · SHA-256 {resultado.meta?.audio_sha256?.slice(0, 12)}…
             · Antes de usarlo en el test debe medirse y certificarse como las demás voces (pantalla A2, pendiente).
-          </p>
+          </p> : <p className="aviso">Sin metadatos: Colab usa un main.py antiguo. Suba el de Modulo_Extraccion del repo.</p>}
         </div>
       )}
     </section>
