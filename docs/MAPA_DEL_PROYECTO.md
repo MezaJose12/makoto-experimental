@@ -67,6 +67,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `AuthController.cs` | Login con Identity (`UserManager`): JWT de 2 h, bloqueo de 1 min tras 5 fallos, 10 intentos/min por IP, mismo mensaje si el usuario no existe. `sesion`, `logout` (revoca) y `contrasena`. Todo queda en `accesos_admin` | T2-20 ✅ |
 | `UsuariosController.cs` | Solo Admin: listar, crear (Admin o Investigador) y eliminar cuentas; `GET /api/admin/accesos` | T2-20 ✅ |
 | `VoiceStudioController.cs` | `/api/admin/voice-studio/*`: puente entre el panel y Voice Studio (Colab). Guarda y prueba la URL del túnel, lista, sube (≤ 100 MB, con tramo), escucha y borra voces, sintetiza, avance de trabajos, WAV y metadatos. Reenvía con `VoiceStudio:ApiKey` (solo en el servidor); traduce el 401 de Colab a 502 y la caída a 503. Límite propio de 120/min | D-15 ✅ |
+| `VocesController.cs` | `/api/admin/voces`: A2. Lista con estado (certificada, duración fuera de rango…), escuchar el MP3, subir y certificar una pista (≤ 50 MB, `procesar.py`), guardar orden base y voces activas (confirmación si ya hay sesiones; duraciones ±1 s) y eliminar voces sin uso. Lectura Admin e Investigador; cambios solo Admin | D-16 fase 1 ✅ |
 
 ### `Data/` · acceso a datos (EF Core)
 
@@ -78,7 +79,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `CatalogoInstrumentos.cs` | Los 21 ítems sembrados: PETS ER/UT 0–100, Calidez 1–7 y, desde D-17, Intención 1–7, control de atención y PSS-4 (0–4, 2 invertidos). Define qué va en cada voz y cuál lleva el control | T2-08, D-17 ✅ |
 | `CatalogoCondiciones.cs` | Las 6 celdas 2×3 sembradas (código, género, nivel, F0 objetivo, archivo MP3) | T2-02, T2-03 ✅ |
 | `CertificacionAudios.cs` | Lee `certificados/certificacion.json` y verifica que cada MP3 exista y su SHA-256 coincida | T2-04 ✅ |
-| `SincronizadorCertificacion.cs` | Al arrancar, copia a `condiciones_vocales` el F0 medido, la duración, la huella y la voz de las celdas válidas. Escribe en el log «Audios certificados: X de 6» | T2-04 ✅ |
+| `SincronizadorCertificacion.cs` | Al arrancar, para las voces que aún no tienen audio en Neon (las 6 de T2-04): copia el F0, la duración, la huella y la voz, e **importa el MP3 a `audios_voz`** una sola vez. Después la base manda | T2-04 ✅ · D-16 ✅ |
 | `Configurations/*.cs` | Una configuración por tabla: nombres, claves, índices, restricciones (`naturalidad` 1–7, `escala_min < escala_max`) y siembra. `SesionExperimentalConfiguration` incluye el arreglo `orden_condiciones` | T2-02, T2-07 ✅ |
 
 ### `Migrations/` · historial del esquema (generado con `dotnet ef`, no se edita a mano)
@@ -95,7 +96,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 
 | Archivo | Tabla | Notas | Tarea |
 | --- | --- | --- | --- |
-| `CondicionVocal.cs` | `condiciones_vocales` | Una voz: género, nivel, F0 objetivo y medido, archivo, SHA-256 | T2-02 ✅ · D-16 la volverá dinámica |
+| `CondicionVocal.cs` | `condiciones_vocales` · `audios_voz` | Una voz: género, nivel (opcional), F0 objetivo (opcional) y medido, intensidad, SHA-256, **origen, activa, orden base, observaciones**. `AudioVoz`: el MP3 certificado en Neon (bytea). `OrigenVoz`: Azure, Subida, Grabacion, Clonada | T2-02 ✅ · D-16 fase 1 ✅ |
 | `SesionExperimental.cs` | `sesiones_experimentales` | Participación anónima: código `MK-…`, consentimiento, estado, reserva, **orden de voces**, fila del cuadrado latino, pistas escuchadas, **ranking final** (`ranking_condiciones`). `CondicionVocalId` = primera voz | T2-02, T2-07, T2-08 ✅ |
 | `DatosParticipante.cs` | `datos_participante` | Perfil anónimo del inicio (D-17): edad, sexo (columna `genero`), carrera, semestre, experiencia, PSS-4 (`pss`, `pss_total`); al final, pregunta abierta y observaciones | T2-08, D-17 ✅ (migración `PerfilEInstrumentos`) |
 | `Evaluacion.cs` | `evaluaciones` | **Una por voz**: pista, voz evaluada (la decide el servidor), género y tono percibidos, naturalidad, escucha completa, comentario | T2-08 ✅ |
@@ -112,9 +113,12 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | Archivo | Qué hace | Tarea |
 | --- | --- | --- |
 | `Services/VoiceStudio/VoiceStudioConexion.cs` | URL de Voice Studio (tabla `ajustes`, si no `VoiceStudio:Url`), clave (`VoiceStudio:ApiKey`) y validación de la URL (solo https; http solo en desarrollo) | D-15 ✅ |
+| `Services/Audios/AlmacenAudios.cs` | Entrega el MP3 de una voz desde Neon, con caché en memoria por huella | D-16 ✅ |
+| `Services/Audios/ProcesadorAudio.cs` | Ejecuta `procesar.py` (sin shell, un proceso a la vez, tiempo máximo) y traduce su JSON. Excepciones: procesador no disponible (503) y audio inválido (422) | D-16 ✅ |
+| `Services/Audios/ParametrosPipeline.cs` | Criterios de certificación (tolerancia, banda ambigua, 70 dB, ±1 s, kbps…): `appsettings → Pipeline`, sobrescribibles desde la tabla `ajustes` (A3) | D-16 ✅ |
 | `Contracts/VoiceStudioContracts.cs` | Conexión, estado y síntesis del panel de voces | D-15 ✅ |
 | `Contracts/AuthContracts.cs` | Login (`usuario`, `contrasena`) → token y vencimiento; sesión vigente | T2-20 ✅ |
-| `Services/AsignadorCondiciones.cs` | Dentro de una transacción con `pg_advisory_xact_lock`: expira las reservas vencidas, toma las voces certificadas, elige la fila del cuadrado latino menos usada (empate al azar) y crea la sesión con el código `MK-XXXXXXXX`. También valida el código del estudio | T2-05, T2-07 ✅ |
+| `Services/AsignadorCondiciones.cs` | Dentro de una transacción con `pg_advisory_xact_lock`: expira las reservas vencidas, toma las voces **activas** y certificadas en su orden base (D-16), elige la fila del cuadrado latino menos usada (solo cuenta sesiones con el mismo conjunto y orden) (empate al azar) y crea la sesión con el código `MK-XXXXXXXX`. También valida el código del estudio | T2-05, T2-07 ✅ |
 | `Services/CuadradoLatino.cs` | Órdenes de Williams: cada voz por igual en cada posición y cada par A→B por igual | T2-07 ✅ |
 | `Security/TokenAdmin.cs` | Emite y valida el JWT HS256 (RFC 7519) sin paquetes externos: algoritmo exacto, firma en tiempo constante, emisor, audiencia, rol y vencimiento | T2-20 ✅ |
 | `Security/IdentityErroresEs.cs` | Mensajes de Identity en español | T2-20 ✅ |
@@ -135,6 +139,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `TelemetriaTests.cs` | Los 14 tipos de evento caben en `varchar(20)` y existen los eventos clave | T2-10 ✅ |
 | `CuadradoLatinoTests.cs` | Permutaciones, equilibrio por posición y por pares, 6 filas con primeras voces distintas | T2-07 ✅ |
 | `CatalogoCondicionesTests.cs` | 6 celdas, ningún F0 en la banda ambigua de 145–165 Hz, nombres de columna | T2-02 ✅ |
+| `VocesTests.cs` | Banda ambigua con tolerancia y estados de A2 (certificada, duración fuera de rango, no certificada, sin audio) | D-16 ✅ |
 | `CertificacionAudiosTests.cs` | Archivo faltante, huella alterada, intento de salir de la carpeta (`../`) | T2-04 ✅ |
 | `ConnectionStringResolverTests.cs` | Conversión de la URI de Neon | T2-02 ✅ |
 | `Makoto.Tests.csproj` | xUnit y `Microsoft.AspNetCore.Mvc.Testing` | T2-01 ✅ |
@@ -169,6 +174,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `src/modules/dashboard/CuentaView.jsx` | *Cuenta y accesos* (`/admin/cuenta`): cambiar contraseña; con rol Admin, usuarios y registro de accesos | T2-20 ✅ |
 | `src/modules/dashboard/sesionAdmin.js` | Guarda el JWT y su vencimiento solo en la pestaña (`sessionStorage`) | T2-20 ✅ |
 | `src/modules/dashboard/DashboardView.jsx` | A1: indicadores, «Descargar resultados (CSV)», 4 tarjetas de acción, cuotas en vivo, contrabalanceo y sesiones recientes; se actualiza cada 30 s | T2-12 ✅ |
+| `src/modules/dashboard/VocesView.jsx` | A2 «Voces del experimento» (`/admin/voces`): subir pistas con avance, resultado de Praat, tabla (etiqueta, código, origen, F0, duración, certificación, activa), ↑ ↓, escuchar, eliminar, guardar con confirmación. Investigador: solo lectura | D-16 fase 1 ✅ |
 | `src/modules/dashboard/VozDesdeAudioView.jsx` | A5 «Voz a partir de un audio» (`/admin/voz-desde-audio`): conexión con Colab, subir audio o video con forma de onda y tramo, avance de subida y de proceso, voces (escuchar, borrar), generar guion con semilla y velocidad, WAV y JSON. Audios como blob (CSP `media-src blob:`) | D-15 ✅ |
 
 ## `datos/audios`
@@ -186,6 +192,8 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | --- | --- | --- |
 | `audio-pipeline/sintetizar.py` | `voces` y `generar`: SSML con `<prosody pitch rate>` para Azure, mide el F0 con Praat y recalibra hasta ±5 Hz | T2-03 ✅ · D-16 lo llevará al panel |
 | `audio-pipeline/certificar.py` | Normaliza a 70 dB, convierte a MP3 de 128 kbps, mide sobre el MP3 final, comprueba duraciones (±1 s) y escribe las huellas | T2-04 ✅ |
+| `audio-pipeline/procesar.py` | Lo ejecuta la API en Render (A2–A4): `analizar` y `certificar` una pista (cualquier formato → WAV, PSOLA opcional al F0 objetivo, 70 dB, MP3, medición del MP3 final, SHA-256). Responde una línea JSON | D-16 ✅ |
+| `audio-pipeline/requirements-servidor.txt` | Dependencias de `procesar.py` en la imagen de Render (Parselmouth, imageio-ffmpeg, numpy) | D-16 ✅ |
 | `audio-pipeline/config.json` | Voces es-EC, velocidad por voz (−7 % / +7 %), tolerancias y las 6 celdas con su F0 objetivo | T2-03, T2-04 ✅ |
 | `audio-pipeline/guion.txt` | Guion definitivo de 97 palabras, sin marcas de género | D-05 ✅ |
 | `audio-pipeline/requirements.txt` | requests, praat-parselmouth, imageio-ffmpeg, pytest (versiones fijas) | T2-03 ✅ |
@@ -236,4 +244,5 @@ Diseño de interfaces: Figma «Makoto · Interfaces», https://www.figma.com/des
 | --- | --- |
 | T2-12 y T2-20 Panel | `DashboardView` → A0 y A1 con las tarjetas; `Administrador` y login JWT; exportación CSV |
 | D-15 Clonación → voces del experimento | El WAV generado en A5 pasa al procesador de pistas (F0 con PSOLA, 70 dB, MP3, SHA-256) y queda como voz nueva en A2 (junto con D-16) |
-| D-16 Generación automática | `tools/audio-pipeline` al servidor (Python en `Dockerfile.render`), audios en Neon, `CondicionVocal` dinámica, pantallas A2–A4 |
+| D-16 fase 2 · A4 y A5 → A2 | `VocesPersonalizadasView` (grabación + PSOLA con `procesar.py`); botón «Enviar a voces del experimento» en A5 |
+| D-16 fase 3 · A3 | Guion y parámetros editables (tabla `ajustes`), síntesis con Azure desde el servidor y calibración por celda con avance |

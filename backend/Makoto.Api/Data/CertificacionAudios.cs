@@ -13,7 +13,8 @@ public static class CertificacionAudios
     public const string ArchivoCertificado = "certificacion.json";
 
     public sealed record CeldaCertificada(
-        string Codigo, string Archivo, string Voz, decimal F0MedioHz, decimal DuracionS, string Sha256, bool Aprobada);
+        string Codigo, string Archivo, string Voz, decimal F0MedioHz, decimal DuracionS, string Sha256, bool Aprobada,
+        decimal? IntensidadDb = null);   // D-16: se muestra en A2 (certificacion.json ya lo trae)
 
     public sealed record CeldaVerificada(CeldaCertificada Celda, bool ArchivoExiste, bool HuellaCoincide)
     {

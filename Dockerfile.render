@@ -25,9 +25,15 @@ RUN dotnet publish backend/Makoto.Api/Makoto.Api.csproj -c Release -o /app/publi
 
 # ── Etapa 3: ejecutar ────────────────────────────────────────────────────
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+# D-16: Python + Praat (Parselmouth) + ffmpeg para medir y certificar desde el panel (pantallas A2–A4).
+# Entorno virtual propio en /opt/audio-venv; el ffmpeg viene dentro de imageio-ffmpeg (no hace falta apt).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
+ && apt-get install -y --no-install-recommends libgssapi-krb5-2 python3 python3-venv \
  && rm -rf /var/lib/apt/lists/*
+COPY tools/audio-pipeline/requirements-servidor.txt /tmp/requirements-servidor.txt
+RUN python3 -m venv /opt/audio-venv \
+ && /opt/audio-venv/bin/pip install --no-cache-dir -r /tmp/requirements-servidor.txt \
+ && rm /tmp/requirements-servidor.txt
 WORKDIR /app
 # Production: OpenAPI oculto y errores sin detalles internos.
 # FORWARDEDHEADERS: Render termina el HTTPS; así la API sabe que la petición original era HTTPS
@@ -35,11 +41,16 @@ WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_FORWARDEDHEADERS_ENABLED=true \
-    Audios__Ruta=/app/datos/audios
+    Audios__Ruta=/app/datos/audios \
+    Pipeline__Python=/opt/audio-venv/bin/python \
+    Pipeline__Script=/app/audio-pipeline/procesar.py
 COPY --from=build /app/publish .
 COPY --from=pwa /pwa/dist ./wwwroot
-# Solo los audios certificados (MP3 + certificacion.json); los crudos nunca entran
+# Solo los audios certificados (MP3 + certificacion.json); los crudos nunca entran.
+# D-16: se importan a Neon en el primer arranque; desde entonces la base manda (pantalla A2)
 COPY datos/audios/certificados/ /app/datos/audios/certificados/
+# D-16: el procesador de pistas del panel (mismo método de medición que certificar.py)
+COPY tools/audio-pipeline/procesar.py /app/audio-pipeline/procesar.py
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Makoto.Api.dll"]

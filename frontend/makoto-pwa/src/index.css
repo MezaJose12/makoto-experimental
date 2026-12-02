@@ -165,3 +165,20 @@ a.boton { display: inline-block; background: var(--acento); color: #fff; padding
 .panel h2 { margin-top: 0; }
 .panel ~ .sesion-admin, .sesion-admin:has(+ .panel) { max-width: 1120px; }
 a.boton { font-size: .85rem; }
+
+/* ── D-16: A2 «Voces del experimento» ── */
+.tabla-scroll { position: relative; }   /* el texto oculto de la cabecera no debe ensanchar la página */
+.tabla-voces td { vertical-align: middle; }
+.tabla-voces tr.inactiva td { color: var(--texto-suave, inherit); opacity: .75; }
+.tabla-voces .vs-acciones { flex-wrap: nowrap; }
+.voz-audio { height: 32px; max-width: 220px; }
+.interruptor { position: relative; display: inline-block; width: 40px; height: 22px; }
+.interruptor input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
+.interruptor input:disabled { cursor: not-allowed; }
+.interruptor span { position: absolute; inset: 0; border-radius: 11px; background: var(--borde); transition: background .2s; }
+.interruptor span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.interruptor input:checked + span { background: var(--acento); }
+.interruptor input:checked + span::after { transform: translateX(18px); }
+.interruptor input:focus-visible + span { outline: 2px solid var(--acento); outline-offset: 2px; }
+.interruptor input:disabled + span { opacity: .5; }
+

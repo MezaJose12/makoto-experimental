@@ -30,7 +30,8 @@ public class AdminController(MakotoDbContext db, IConfiguration config) : Contro
             .GroupBy(s => s.Estado).Select(g => new { Estado = g.Key, N = g.Count() }).ToListAsync(ct);
         int Contar(params EstadoSesion[] e) => porEstado.Where(x => e.Contains(x.Estado)).Sum(x => x.N);
 
-        var voces = await db.Condiciones.AsNoTracking().Select(c => c.Sha256 != null).ToListAsync(ct);
+        // D-16: activas (entran al test) y certificadas, sobre el total de voces del panel
+        var voces = await db.Condiciones.AsNoTracking().Select(c => new { Certificada = c.Sha256 != null, c.Activa }).ToListAsync(ct);
         var tiempos = await db.Sesiones.AsNoTracking()
             .Where(s => s.Estado == EstadoSesion.Completada && s.FinUtc != null)
             .Select(s => new { s.InicioUtc, Fin = s.FinUtc!.Value }).ToListAsync(ct);
@@ -42,7 +43,7 @@ public class AdminController(MakotoDbContext db, IConfiguration config) : Contro
 
         return new ResumenResponse(
             Contar(EstadoSesion.Completada), Contar(EstadoSesion.Iniciada, EstadoSesion.EnAudio), Contar(EstadoSesion.Expirada),
-            voces.Count, voces.Count(c => c),
+            voces.Count(v => v.Activa && v.Certificada), voces.Count(v => v.Certificada), voces.Count,
             config.GetValue("Estudio:MetaParticipantes", 0), excluidos,
             tiempos.Count == 0 ? null : tiempos.Average(t => (t.Fin - t.InicioUtc).TotalMinutes),
             ultima, DateTime.UtcNow);
@@ -56,9 +57,13 @@ public class AdminController(MakotoDbContext db, IConfiguration config) : Contro
     [ProducesResponseType<BalanceResponse>(StatusCodes.Status200OK)]
     public async Task<BalanceResponse> Balance(CancellationToken ct)
     {
-        var condiciones = await db.Condiciones.AsNoTracking().OrderBy(c => c.Id).Select(c => new { c.Id, c.Codigo }).ToListAsync(ct);
         var ordenes = await db.Sesiones.AsNoTracking().Where(s => s.Estado == EstadoSesion.Completada)
             .Select(s => s.OrdenCondiciones).ToListAsync(ct);
+        // D-16: las voces activas y las que ya escuchó algún participante (no las de prueba sin usar)
+        var usadas = ordenes.SelectMany(o => o).ToHashSet();
+        var condiciones = (await db.Condiciones.AsNoTracking().OrderBy(c => c.Orden).ThenBy(c => c.Id)
+                .Select(c => new { c.Id, c.Codigo, c.Activa }).ToListAsync(ct))
+            .Where(c => c.Activa || usadas.Contains(c.Id)).ToList();
         var evaluaciones = await db.Evaluaciones.AsNoTracking().Where(e => e.Sesion.Estado == EstadoSesion.Completada)
             .GroupBy(e => e.CondicionVocalId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
 
@@ -127,7 +132,7 @@ public class AdminController(MakotoDbContext db, IConfiguration config) : Contro
                 {
                     ["participante"] = s.CodigoParticipante, ["fecha"] = s.InicioUtc, ["consentimiento"] = s.ConsentimientoVersion,
                     ["fila_cuadrado"] = s.FilaOrden + 1, ["posicion"] = e.Pista, ["voz"] = c.Codigo,
-                    ["genero_voz"] = c.Genero.ToString(), ["nivel_f0"] = c.Nivel.ToString(), ["f0_medido_hz"] = c.F0MedidoHz,
+                    ["genero_voz"] = c.Genero.ToString(), ["nivel_f0"] = c.Nivel?.ToString(), ["f0_medido_hz"] = c.F0MedidoHz,
                     ["pets_er"] = er, ["pets_ut"] = ut, ["pets_total"] = er is null || ut is null ? null : 0.6 * er + 0.4 * ut,
                     ["calidez"] = Media(De(CatalogoInstrumentos.Calidez)), ["intencion"] = Media(De(CatalogoInstrumentos.Intencion)),
                     ["genero_percibido"] = e.GeneroPercibido, ["tono"] = e.Tono, ["naturalidad"] = e.Naturalidad,
@@ -158,9 +163,9 @@ public class AdminController(MakotoDbContext db, IConfiguration config) : Contro
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IReadOnlyList<CondicionResponse>> Condiciones(CancellationToken ct) =>
         await db.Condiciones.AsNoTracking()
-            .OrderBy(c => c.Id)
+            .OrderBy(c => c.Orden).ThenBy(c => c.Id)   // D-16: orden base de A2
             .Select(c => new CondicionResponse(c.Id, c.Codigo, c.Genero, c.Nivel,
-                                               c.F0ObjetivoHz, c.F0MedidoHz, c.Sha256 != null))
+                                               c.F0ObjetivoHz, c.F0MedidoHz, c.Sha256 != null, c.Activa, c.Origen))
             .ToListAsync(ct);
 
     /// <summary>Sesiones completadas y en curso por celda: muestra si el balanceo funciona.</summary>
@@ -171,7 +176,8 @@ public class AdminController(MakotoDbContext db, IConfiguration config) : Contro
     // (CondicionVocalId = primera del orden). Con el cuadrado latino deben quedar iguales.
     public async Task<IReadOnlyList<CuotaResponse>> Cuotas(CancellationToken ct) =>
         await db.Condiciones.AsNoTracking()
-            .OrderBy(c => c.Id)
+            .Where(c => c.Activa || c.Sesiones.Any())   // D-16: sin las voces de prueba que nadie escuchó
+            .OrderBy(c => c.Orden).ThenBy(c => c.Id)
             .Select(c => new CuotaResponse(c.Codigo, c.Genero, c.Nivel,
                 c.Sesiones.Count(s => s.Estado == EstadoSesion.Completada),
                 c.Sesiones.Count(s => s.Estado == EstadoSesion.Iniciada || s.Estado == EstadoSesion.EnAudio)))

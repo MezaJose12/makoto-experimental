@@ -10,6 +10,9 @@
 backend/Makoto.Tests
 docs
 tools
+# D-16: excepto el procesador de pistas del panel y sus dependencias (Dockerfile.render)
+!tools/audio-pipeline/procesar.py
+!tools/audio-pipeline/requirements-servidor.txt
 datos/audios/crudos
 # D-15: Voice Studio es un servicio aparte (su PC o Colab). Su venv y sus modelos pesan varios GB:
 # sin esta línea, «docker compose build» y verificar.ps1 enviarían todo eso a Docker en cada compilación.

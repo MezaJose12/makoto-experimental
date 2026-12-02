@@ -8,7 +8,7 @@ namespace Makoto.Api.Services;
 
 /// <summary>Ninguna condición tiene su audio certificado: no se puede asignar a nadie.</summary>
 public sealed class EstimulosNoDisponiblesException()
-    : Exception("No hay condiciones con audio certificado (ejecute la certificación de T2-04).");
+    : Exception("No hay voces activas con audio certificado (actívelas en el panel, pantalla A2).");
 
 /// <summary>
 /// T2-07: con el diseño intra-sujeto (D-02) cada participante escucha TODAS las voces certificadas.
@@ -68,9 +68,10 @@ public class AsignadorCondiciones(MakotoDbContext db, IConfiguration configuraci
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.Estado, EstadoSesion.Expirada), ct);
 
             // 2) T2-07: voces con audio certificado (las que escuchará el participante)
+            // D-16: solo las ACTIVAS (pantalla A2), en su orden base
             var certificadas = await db.Condiciones
-                .Where(c => c.Sha256 != null)
-                .OrderBy(c => c.Id)
+                .Where(c => c.Activa && c.Sha256 != null)
+                .OrderBy(c => c.Orden).ThenBy(c => c.Id)
                 .Select(c => c.Id)
                 .ToArrayAsync(ct);
 
@@ -78,15 +79,21 @@ public class AsignadorCondiciones(MakotoDbContext db, IConfiguration configuraci
                 throw new EstimulosNoDisponiblesException();
 
             // 3) T2-07: ocupación de cada fila del cuadrado latino (solo sesiones con el mismo número de voces)
+            // D-16: y con el MISMO conjunto y orden base: una fila solo cuenta si produjo exactamente este orden.
+            // Si el administrador cambia las voces activas (A2), el balance vuelve a empezar para el conjunto nuevo.
             var filas = CuadradoLatino.Williams(certificadas.Length);
             var n = certificadas.Length;
-            var usadas = await db.Sesiones
+            var previas = await db.Sesiones
                 .Where(s => (s.Estado == EstadoSesion.Completada || s.Estado == EstadoSesion.Iniciada
                              || s.Estado == EstadoSesion.EnAudio)
                             && s.OrdenCondiciones.Length == n)
+                .Select(s => new { s.FilaOrden, s.OrdenCondiciones })
+                .ToListAsync(ct);
+            var usadas = previas
+                .Where(s => s.FilaOrden >= 0 && s.FilaOrden < filas.Count
+                            && filas[s.FilaOrden].Select(i => certificadas[i]).SequenceEqual(s.OrdenCondiciones))
                 .GroupBy(s => s.FilaOrden)
-                .Select(g => new { Fila = g.Key, Total = g.Count() })
-                .ToDictionaryAsync(x => x.Fila, x => x.Total, ct);
+                .ToDictionary(g => g.Key, g => g.Count());
             var ocupacion = Enumerable.Range(0, filas.Count).ToDictionary(f => f, f => usadas.GetValueOrDefault(f));
 
             // 4) Fila menos usada; empate al azar. Se traduce a ids de condición.

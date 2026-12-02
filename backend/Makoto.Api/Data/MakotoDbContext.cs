@@ -24,6 +24,8 @@ public class MakotoDbContext(DbContextOptions<MakotoDbContext> options) : Identi
     public DbSet<AccesoAdmin> Accesos => Set<AccesoAdmin>();
     // D-15: ajustes editables desde el panel (URL de Voice Studio)
     public DbSet<Ajuste> Ajustes => Set<Ajuste>();
+    // D-16: MP3 certificados de cada voz (el disco de Render no persiste entre despliegues)
+    public DbSet<AudioVoz> AudiosVoz => Set<AudioVoz>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {

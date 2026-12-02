@@ -1,0 +1,5 @@
+# D-16: lo mínimo para procesar.py dentro de la imagen de Render (Dockerfile.render).
+# Sin requests ni pytest: el servidor solo mide, ajusta el F0 y certifica. Versiones fijas.
+praat-parselmouth==0.4.7
+imageio-ffmpeg==0.6.0
+numpy==2.2.6

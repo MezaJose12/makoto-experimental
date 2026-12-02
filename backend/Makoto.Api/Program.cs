@@ -6,6 +6,7 @@ using Makoto.Api.Health;
 using Makoto.Api.Models;
 using Makoto.Api.Security;
 using Makoto.Api.Services;
+using Makoto.Api.Services.Audios;
 using Makoto.Api.Services.VoiceStudio;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
@@ -37,6 +38,12 @@ builder.Services.AddSingleton(new AudiosOptions(rutaAudios));
 
 // T2-05: Asignador de condiciones (balanceo 2×3 con candado de PostgreSQL), uno por solicitud
 builder.Services.AddScoped<AsignadorCondiciones>();
+
+// D-16: voces dinámicas (pantallas A2–A4). Los MP3 viven en Neon y se guardan en memoria por su huella;
+// las pistas subidas se miden y certifican con tools/audio-pipeline/procesar.py (Python + Praat).
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<AlmacenAudios>();
+builder.Services.AddSingleton<ProcesadorAudio>();
 
 // T2-20: JWT del administrador (clave en Jwt:Clave, ≥ 32 caracteres; Render la genera)
 builder.Services.AddSingleton(TokenAdmin.DesdeConfiguracion(builder.Configuration));

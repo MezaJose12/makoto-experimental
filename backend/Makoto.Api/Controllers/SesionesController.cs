@@ -4,6 +4,7 @@ using Makoto.Api.Data;
 using Makoto.Api.Health;
 using Makoto.Api.Models;
 using Makoto.Api.Services;
+using Makoto.Api.Services.Audios;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,7 +22,8 @@ namespace Makoto.Api.Controllers;
 [Route("api/sesiones")]
 [Produces("application/json")]
 // T2-05: se inyectan el Asignador y la ruta de los audios para Iniciar y Audio
-public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignador, AudiosOptions audios) : ControllerBase
+// D-16: los audios salen de Neon (AlmacenAudios), ya no de la carpeta de la imagen
+public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignador, AlmacenAudios almacen) : ControllerBase
 {
     // T2-07: pistas de una sesión, identificadas solo por su posición
     private static List<PistaResponse> Pistas(Guid id, int total) =>
@@ -115,20 +117,22 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
             return Problem(title: "Pista bloqueada", detail: "Evalúe la voz anterior antes de escuchar la siguiente.", statusCode: StatusCodes.Status409Conflict);
 
         var condicionId = sesion.OrdenCondiciones[indice - 1];
-        var condicion = await db.Condiciones.AsNoTracking()
+        var certificada = await db.Condiciones.AsNoTracking()
             .Where(c => c.Id == condicionId)
-            .Select(c => new { c.Archivo, Certificada = c.Sha256 != null })
+            .Select(c => c.Sha256)
             .SingleAsync(ct);
 
-        // T2-05: solo se entrega un audio certificado e intacto (la huella se verificó al arrancar, T2-04)
-        var ruta = Path.Combine(audios.RutaAbsoluta, CertificacionAudios.Carpeta, Path.GetFileName(condicion.Archivo));
-        if (!condicion.Certificada || !System.IO.File.Exists(ruta))
+        // T2-05: solo se entrega un audio certificado e intacto.
+        // D-16: el MP3 viene de Neon y su huella debe ser la certificada (una voz recertificada no cambia
+        // el audio de quien ya la está escuchando: si no coincide, no se entrega).
+        var audio = await almacen.ObtenerAsync(condicionId, ct);
+        if (certificada is null || audio is null || !string.Equals(audio.Sha256, certificada, StringComparison.OrdinalIgnoreCase))
             return Problem(title: "Audio no disponible", detail: "El audio de esta voz no está certificado.",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
 
         // T2-05: sin caché en el navegador ni en la PWA; con rangos para que el reproductor pueda bufferizar
         Response.Headers.CacheControl = "no-store";
-        return PhysicalFile(ruta, "audio/mpeg", enableRangeProcessing: true);
+        return File(audio.Mp3, "audio/mpeg", enableRangeProcessing: true);
     }
 
     // T2-10: tope de eventos por sesión (una sesión normal genera ~30–60). Evita llenar la base con basura.

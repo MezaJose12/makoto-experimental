@@ -320,4 +320,28 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    // D-16: la pantalla A2 exige sesión; subir y cambiar el conjunto de voces es solo del rol Admin
+    [Theory]
+    [InlineData("/api/admin/voces")]
+    [InlineData("/api/admin/voces/1/audio")]
+    public async Task Voces_SinSesion_Responde401(string ruta)
+    {
+        var response = await factory.CreateClient().GetAsync(ruta);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Voces_Investigador_NoPuedeCambiarElConjunto()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", ApiFactory.TokenAdmin("Investigador"));
+
+        var cambiar = await client.PutAsJsonAsync("/api/admin/voces/conjunto", new { orden = new[] { 1 }, activas = new[] { 1 } });
+        var eliminar = await client.DeleteAsync("/api/admin/voces/1");
+
+        Assert.Equal(HttpStatusCode.Forbidden, cambiar.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, eliminar.StatusCode);
+    }
 }

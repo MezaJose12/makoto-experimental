@@ -121,4 +121,32 @@ export const voiceStudio = {
   }),
 }
 
+// ── D-16 · Voces del experimento (A2; A4 y A5 crean voces por la misma vía) ──
+// Subida con XMLHttpRequest para mostrar el avance; el servidor mide con Praat y certifica (puede tardar ~20 s).
+function subirConAvance(ruta, token, formulario, onAvance) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${BASE_URL}${ruta}`)
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    xhr.upload.onprogress = (e) => e.lengthComputable && onAvance?.(Math.round((100 * e.loaded) / e.total))
+    xhr.upload.onload = () => onAvance?.(100)
+    xhr.onload = () => {
+      let datos = null
+      try { datos = JSON.parse(xhr.responseText) } catch { /* respuesta sin JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(datos)
+      else reject(new ApiError(xhr.status, datos))
+    }
+    xhr.onerror = () => reject(new ApiError(0, { detail: 'Sin conexión con el servidor.' }))
+    xhr.send(formulario)
+  })
+}
+export const voces = {
+  listar: (token) => request('/api/admin/voces', conClave(token)),
+  audio: (token, id) => blobConClave(`/api/admin/voces/${id}/audio`, token),
+  subir: (token, formulario, onAvance) => subirConAvance('/api/admin/voces', token, formulario, onAvance),
+  guardarConjunto: (token, orden, activas, confirmar = false) =>
+    request('/api/admin/voces/conjunto', { method: 'PUT', body: { orden, activas, confirmar }, ...conClave(token) }),
+  eliminar: (token, id) => request(`/api/admin/voces/${id}`, { method: 'DELETE', ...conClave(token) }),
+}
+
 export const salud = () => request('/health/ready')

@@ -1,0 +1,66 @@
+using System.ComponentModel.DataAnnotations;
+using Makoto.Api.Models;
+
+namespace Makoto.Api.Contracts;
+
+// ── D-16 · Pantalla A2 «Voces del experimento» (y A4/A5, que crean voces por la misma vía) ──
+
+/// <summary>Una voz tal como la ve el panel. Estado: «Certificada», «Duración fuera de rango» u observaciones.</summary>
+public sealed record VozResponse(
+    int Id, int Orden, string Codigo, string? Nombre, GeneroVocal Genero, NivelFrecuencia? Nivel, string Origen,
+    decimal? F0ObjetivoHz, decimal? F0MedidoHz, decimal? DuracionSegundos, decimal? IntensidadDb,
+    bool Certificada, bool Activa, string Estado, string? Observaciones, string? VozTts,
+    int Sesiones, bool TieneAudio, DateTime? CertificadoUtc);
+
+/// <summary>Lista de A2 con lo necesario para decidir: criterios vigentes y si ya hay participantes.</summary>
+public sealed record VocesResponse(
+    IReadOnlyList<VozResponse> Voces,
+    ParametrosResponse Parametros,
+    int SesionesCompletas, int SesionesEnCurso,
+    decimal? DiferenciaDuracionActivasS,
+    bool ProcesadorDisponible);
+
+public sealed record ParametrosResponse(
+    decimal ToleranciaHz, decimal BandaAmbiguaMinHz, decimal BandaAmbiguaMaxHz, decimal IntensidadDb,
+    decimal MaxDiferenciaDuracionS, int Mp3Kbps, int MaxIntentos, decimal PrecisionHz);
+
+/// <summary>
+/// Orden base (todas las voces, de la 1.ª a la última) y cuáles entran al test.
+/// Confirmar: el administrador aceptó el aviso de que ya hay participantes con otro conjunto de voces.
+/// </summary>
+public sealed record ConjuntoVocesRequest(
+    [Required, MaxLength(100)] int[] Orden,
+    [Required, MaxLength(100)] int[] Activas,
+    bool Confirmar = false);
+
+/// <summary>
+/// Subida de una pista (multipart). F0ObjetivoHz + AjustarF0 = llevarla al objetivo con PSOLA (A4).
+/// Sin AjustarF0 el objetivo solo se usa para comprobar la tolerancia (pista ya calibrada).
+/// </summary>
+public sealed class SubirVozForm
+{
+    [Required] public IFormFile? Archivo { get; set; }
+
+    [Required, RegularExpression("^[A-Z0-9_]{2,20}$", ErrorMessage = "El código usa de 2 a 20 mayúsculas, números o «_».")]
+    public string Codigo { get; set; } = "";
+
+    [MaxLength(80)] public string? Nombre { get; set; }
+
+    [Required] public GeneroVocal? Genero { get; set; }
+
+    public NivelFrecuencia? Nivel { get; set; }
+
+    [Range(60, 400)] public decimal? F0ObjetivoHz { get; set; }
+
+    public bool AjustarF0 { get; set; }
+
+    [RegularExpression("^(Subida|Grabacion|Clonada)$")]
+    public string Origen { get; set; } = OrigenVoz.Subida;
+
+    [MaxLength(100)] public string? VozTts { get; set; }   // A5: voz clonada de origen (nombre en Voice Studio)
+}
+
+/// <summary>Resultado de subir y certificar una pista: la voz creada y lo que midió Praat.</summary>
+public sealed record SubirVozResponse(VozResponse Voz, MedicionResponse Original, MedicionResponse Final, bool Psola);
+
+public sealed record MedicionResponse(decimal F0MedioHz, decimal F0DesviacionHz, decimal DuracionS, decimal IntensidadDb);

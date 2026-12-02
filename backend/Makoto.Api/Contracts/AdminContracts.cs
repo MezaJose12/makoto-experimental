@@ -4,12 +4,13 @@ namespace Makoto.Api.Contracts;
 
 // ── Lo que ve el Administrador en el Dashboard ──
 
+// D-16: Nivel y F0 objetivo pueden faltar (voces fuera del diseño 2×3); Activa y Origen vienen de A2
 public sealed record CondicionResponse(
-    int Id, string Codigo, GeneroVocal Genero, NivelFrecuencia Nivel,
-    decimal F0ObjetivoHz, decimal? F0MedidoHz, bool Certificada);
+    int Id, string Codigo, GeneroVocal Genero, NivelFrecuencia? Nivel,
+    decimal? F0ObjetivoHz, decimal? F0MedidoHz, bool Certificada, bool Activa, string Origen);
 
 public sealed record CuotaResponse(
-    string Codigo, GeneroVocal Genero, NivelFrecuencia Nivel, int Completadas, int EnCurso);
+    string Codigo, GeneroVocal Genero, NivelFrecuencia? Nivel, int Completadas, int EnCurso);
 
 // ── T2-10 · Telemetría para el Dashboard y la revisión REV-TEC 05 ──
 
@@ -31,6 +32,7 @@ public sealed record EventoResponse(
 public sealed record ResumenResponse(
     int ParticipantesCompletos, int SesionesEnCurso, int SesionesExpiradas,
     int VocesActivas, int VocesCertificadas,
+    int VocesTotales,                      // D-16: todas las voces del panel (activas o no)
     int MetaParticipantes,                 // Estudio:MetaParticipantes (0 = sin meta definida)
     int ExcluidosAtencion,                 // D-17: sesiones completas con ATN_1 < 90
     double? DuracionMediaMin,              // de las sesiones completas

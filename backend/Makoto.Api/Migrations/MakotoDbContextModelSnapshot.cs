@@ -86,17 +86,51 @@ namespace Makoto.Api.Migrations
                     b.ToTable("ajustes", (string)null);
                 });
 
+            modelBuilder.Entity("Makoto.Api.Models.AudioVoz", b =>
+                {
+                    b.Property<int>("CondicionVocalId")
+                        .HasColumnType("integer")
+                        .HasColumnName("condicion_vocal_id");
+
+                    b.Property<DateTime>("CreadoUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_utc");
+
+                    b.Property<byte[]>("Mp3")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("mp3");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.HasKey("CondicionVocalId");
+
+                    b.ToTable("audios_voz", (string)null);
+                });
+
             modelBuilder.Entity("Makoto.Api.Models.CondicionVocal", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("integer")
                         .HasColumnName("id");
 
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
                     b.Property<string>("Archivo")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("archivo");
+
+                    b.Property<DateTime?>("CertificadoUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("certificado_utc");
 
                     b.Property<string>("Codigo")
                         .IsRequired()
@@ -114,7 +148,7 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("numeric(5,1)")
                         .HasColumnName("f0_medido_hz");
 
-                    b.Property<decimal>("F0ObjetivoHz")
+                    b.Property<decimal?>("F0ObjetivoHz")
                         .HasPrecision(5, 1)
                         .HasColumnType("numeric(5,1)")
                         .HasColumnName("f0_objetivo_hz");
@@ -125,11 +159,35 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("genero");
 
+                    b.Property<decimal?>("IntensidadDb")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("intensidad_db");
+
                     b.Property<string>("Nivel")
-                        .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("nivel");
+
+                    b.Property<string>("Nombre")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden");
+
+                    b.Property<string>("Origen")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("origen");
 
                     b.Property<string>("Sha256")
                         .HasMaxLength(64)
@@ -146,62 +204,82 @@ namespace Makoto.Api.Migrations
                     b.HasIndex("Codigo")
                         .IsUnique();
 
+                    b.HasIndex("Activa", "Orden");
+
                     b.ToTable("condiciones_vocales", (string)null);
 
                     b.HasData(
                         new
                         {
                             Id = 1,
+                            Activa = true,
                             Archivo = "f_grave.mp3",
                             Codigo = "F_GRAVE",
                             F0ObjetivoHz = 175m,
                             Genero = "Femenino",
-                            Nivel = "Grave"
+                            Nivel = "Grave",
+                            Orden = 1,
+                            Origen = "Azure"
                         },
                         new
                         {
                             Id = 2,
+                            Activa = true,
                             Archivo = "f_neutra.mp3",
                             Codigo = "F_NEUTRA",
                             F0ObjetivoHz = 210m,
                             Genero = "Femenino",
-                            Nivel = "Neutra"
+                            Nivel = "Neutra",
+                            Orden = 2,
+                            Origen = "Azure"
                         },
                         new
                         {
                             Id = 3,
+                            Activa = true,
                             Archivo = "f_aguda.mp3",
                             Codigo = "F_AGUDA",
                             F0ObjetivoHz = 255m,
                             Genero = "Femenino",
-                            Nivel = "Aguda"
+                            Nivel = "Aguda",
+                            Orden = 3,
+                            Origen = "Azure"
                         },
                         new
                         {
                             Id = 4,
+                            Activa = true,
                             Archivo = "m_grave.mp3",
                             Codigo = "M_GRAVE",
                             F0ObjetivoHz = 100m,
                             Genero = "Masculino",
-                            Nivel = "Grave"
+                            Nivel = "Grave",
+                            Orden = 4,
+                            Origen = "Azure"
                         },
                         new
                         {
                             Id = 5,
+                            Activa = true,
                             Archivo = "m_neutra.mp3",
                             Codigo = "M_NEUTRA",
                             F0ObjetivoHz = 118m,
                             Genero = "Masculino",
-                            Nivel = "Neutra"
+                            Nivel = "Neutra",
+                            Orden = 5,
+                            Origen = "Azure"
                         },
                         new
                         {
                             Id = 6,
+                            Activa = true,
                             Archivo = "m_aguda.mp3",
                             Codigo = "M_AGUDA",
                             F0ObjetivoHz = 138m,
                             Genero = "Masculino",
-                            Nivel = "Aguda"
+                            Nivel = "Aguda",
+                            Orden = 6,
+                            Origen = "Azure"
                         });
                 });
 
@@ -1049,6 +1127,15 @@ namespace Makoto.Api.Migrations
                     b.ToTable("identity_usuarios_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("Makoto.Api.Models.AudioVoz", b =>
+                {
+                    b.HasOne("Makoto.Api.Models.CondicionVocal", null)
+                        .WithOne("Audio")
+                        .HasForeignKey("Makoto.Api.Models.AudioVoz", "CondicionVocalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Makoto.Api.Models.DatosParticipante", b =>
                 {
                     b.HasOne("Makoto.Api.Models.SesionExperimental", "Sesion")
@@ -1171,6 +1258,8 @@ namespace Makoto.Api.Migrations
 
             modelBuilder.Entity("Makoto.Api.Models.CondicionVocal", b =>
                 {
+                    b.Navigation("Audio");
+
                     b.Navigation("Sesiones");
                 });
 

@@ -75,6 +75,12 @@ dotnet ef migrations add <NombreDelCambio>    # genera la migración; revísela 
 
 Tablas (snake_case): `condiciones_vocales`, `sesiones_experimentales`, `datos_participante`, `eventos_telemetria`, `evaluaciones`, `instrumento_items`, `respuestas_item`, `administradores`. Las 6 condiciones 2×3 se siembran en la migración (`Data/CatalogoCondiciones.cs`).
 
+**Si Windows bloquea `Makoto.Api.dll` (0x800711C7)**, la migración se puede generar dentro de Docker, desde la raíz del repo:
+```powershell
+docker run --rm -v "${PWD}:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 bash -c "dotnet tool install -g dotnet-ef --version 10.0.15 && /root/.dotnet/tools/dotnet-ef migrations add <Nombre> --project backend/Makoto.Api"
+```
+Después borre `backend/Makoto.Api/bin` y `obj` (quedaron compilados en Linux) antes de volver a compilar en Windows.
+
 ## Contrato REST
 
 | Método y ruta | Quién lo usa | Estado |
@@ -332,8 +338,9 @@ El panel (`/admin`, incluida la pantalla A5) exige iniciar sesión. Se usa **ASP
   - Debajo: duración media, excluidos por control de atención y última sesión.
 - **«Descargar resultados (CSV)»:** dataset anonimizado (detalle abajo). Lo pueden descargar Admin e Investigador.
 - **Las 4 tarjetas de acción:**
+  - Tarjeta 1 → A2 «Voces del experimento» (D-16, ver abajo). Investigador: solo lectura.
   - Tarjeta 4 → A5 (Voice Studio, solo Admin).
-  - Las tarjetas 1 a 3 dicen «Próximamente» (A2–A4, después del hito del 50 %).
+  - Las tarjetas 2 y 3 (A3 y A4) dicen «Próximamente»: llegan en las fases 2 y 3 de D-16.
 - **Cuotas en vivo:** por voz, las evaluaciones de sesiones completas (con barra hacia la meta), cuántas sesiones empezaron por esa voz y cuántas están en curso.
 - **Contrabalanceo voz × posición:** veces que cada voz se escuchó en 1.º, 2.º… lugar. Con el cuadrado latino las filas deben quedar parejas.
 - **Sesiones recientes:** voces verificadas, intentos de adelantar, salidas de la página y latencia.
@@ -366,6 +373,54 @@ Invoke-RestMethod "$U/api/admin/resumen" -Headers @{ Authorization = "Bearer $t"
 Invoke-RestMethod "$U/api/admin/balance" -Headers @{ Authorization = "Bearer $t" }
 Invoke-WebRequest "$U/api/admin/exportar.csv" -Headers @{ Authorization = "Bearer $t" } -OutFile resultados.csv
 ```
+
+## Voces del experimento · pantalla A2 (D-16, Tarjeta 1)
+
+`/admin/voces`. Las voces dejan de ser 6 celdas fijas: el panel sube pistas, las certifica y elige cuáles escuchan los participantes.
+
+**Dónde viven los audios.** En Neon, tabla `audios_voz` (el disco de Render se borra en cada despliegue).
+- En el **primer arranque** tras desplegar D-16, la API importa a Neon los 6 MP3 de `datos/audios/certificados/` (los de T2-04), una sola vez, si su huella coincide con `certificacion.json`.
+- Desde entonces **la base manda**: cambiar los MP3 del repositorio ya no cambia lo que escuchan los participantes. Para reemplazar una voz, súbala desde A2.
+- El participante sigue recibiendo el audio en `GET /api/sesiones/{id}/pistas/{n}/audio`; la API lo lee de Neon (con caché en memoria) y comprueba que su huella sea la certificada.
+
+**Subir una pista** (solo Admin). MP3, WAV, M4A, OGG, WEBM o FLAC, hasta 50 MB y 180 s. El servidor ejecuta `tools/audio-pipeline/procesar.py` (Python + Praat, el mismo método que `certificar.py`):
+1. mide el original (F0, duración, intensidad);
+2. iguala la intensidad a 70 dB y la pasa a MP3 de 128 kbps;
+3. mide el MP3 final y calcula su SHA-256;
+4. la certifica si: el F0 está a ±5 Hz del objetivo (si se indicó uno), queda fuera de la banda ambigua 145–165 Hz y no satura.
+
+La voz queda **inactiva** al final de la lista, certificada o con sus observaciones. En A2 la pista no se modifica en tono; el ajuste con PSOLA es de la Tarjeta 3 (A4).
+
+**Activar y ordenar.** Interruptor «Activa» y botones ↑ ↓; luego «Guardar voces activas». Reglas del servidor:
+- solo se activan voces certificadas, y al menos una;
+- las duraciones de las activas no pueden diferir más de 1 s (si no, la voz se marca «Duración fuera de rango»);
+- el orden de la lista es el **orden base**: la fila 1 del cuadrado latino de Williams. «Voz 1…n» es la posición de cada activa;
+- **si ya hay sesiones** (completas o en curso) y cambia el conjunto u orden activo, el panel pide confirmar. Cada sesión conserva sus voces y su orden; el Asignador vuelve a balancear desde cero para el conjunto nuevo, y en el análisis hay que separar los conjuntos.
+- **Eliminar** solo voces inactivas que ningún participante escuchó; las usadas se conservan para el análisis.
+
+**Endpoints** (JWT del panel; lectura Admin e Investigador, cambios solo Admin):
+
+| Método | Ruta | Qué hace |
+| --- | --- | --- |
+| GET | `/api/admin/voces` | Voces con estado, criterios vigentes, sesiones existentes y si el procesador está instalado |
+| GET | `/api/admin/voces/{id}/audio` | MP3 de una voz (para escucharla en el panel) |
+| POST | `/api/admin/voces` | Multipart: `archivo`, `codigo`, `genero`, `nivel?`, `f0ObjetivoHz?`, `ajustarF0`, `origen`, `nombre?` → `201` |
+| PUT | `/api/admin/voces/conjunto` | `{ orden: [ids], activas: [ids], confirmar }` → `200`, `409` (pide confirmar) o `422` |
+| DELETE | `/api/admin/voces/{id}` | Solo voces inactivas y sin sesiones → `204` o `409` |
+
+**Python en Render.** `Dockerfile.render` instala Python, un entorno en `/opt/audio-venv` con `tools/audio-pipeline/requirements-servidor.txt` (Parselmouth, imageio-ffmpeg, numpy) y copia `procesar.py` a `/app/audio-pipeline/`. Variables (ya fijadas en la imagen): `Pipeline__Python`, `Pipeline__Script`. Sin ellas (p. ej. `dotnet run` en Windows sin Python), A2 funciona pero no deja subir pistas. Se procesa una pista a la vez (el plan gratuito tiene 512 MB).
+
+**Criterios** (`appsettings.json → Pipeline`, se podrán editar en A3): `ToleranciaHz` 5, `BandaAmbiguaMinHz`/`MaxHz` 145/165, `IntensidadDb` 70, `MaxDiferenciaDuracionS` 1, `Mp3Kbps` 128, `MaxIntentos` 5, `PrecisionHz` 2.
+
+**Despliegue de esta fase:**
+```powershell
+# 1) Migración (columnas nuevas de condiciones_vocales + tabla audios_voz)
+dotnet ef migrations add VocesDinamicas --project backend/Makoto.Api
+# 2) Compilar y probar
+powershell -ExecutionPolicy Bypass -File tools\verificar.ps1 -SinDocker
+# 3) Commit, push y Render → Manual Deploy (la imagen tarda ~2 min más por Python)
+```
+En el log de Render, el primer arranque debe decir `Audios importados a la base de datos: 6 de 6 pendientes.`
 
 ## Flujo del participante: bienvenida, perfil anónimo e instrumentos (D-17)
 
@@ -578,6 +633,9 @@ También puede definir la variable de entorno `DATABASE_URL` con la URI que entr
 | `VoiceStudio__ApiKey` | D-15: clave de Voice Studio, igual a `API_KEY` de Colab. Solo en el servidor | (secreto) |
 | `VoiceStudio__Url` | D-15: URL por defecto de Voice Studio; la que se pega en el panel tiene prioridad | `https://….trycloudflare.com` |
 | `Seguridad__VoiceStudioSolicitudesPorMinuto` | D-15: límite del panel de voces (consulta el avance cada 2 s) | `120` |
+| `Pipeline__Python` / `Pipeline__Script` | D-16: Python con Parselmouth y ruta de `procesar.py`. `Dockerfile.render` los fija; en local, por defecto `python3` y `tools/audio-pipeline/procesar.py` | `/opt/audio-venv/bin/python` |
+| `Pipeline__TiempoMaximoSegundos` | D-16: tiempo máximo para procesar una pista | `180` |
+| `Pipeline__ToleranciaHz`, `__IntensidadDb`, `__MaxDiferenciaDuracionS`… | D-16: criterios de certificación por defecto (ver «Voces del experimento») | `5`, `70`, `1` |
 | `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | Lo fija `Dockerfile.render`: la API reconoce el HTTPS y la IP real detrás del proxy de Render | `true` |
 
 ## Verificación sin GitHub Actions (D-14)
@@ -671,6 +729,7 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 | `verificar.ps1`: «El puerto 8080 está en uso» | Detenga su entorno con `docker compose stop` y repita. |
 | `git commit`: «pre-commit: … puede contener secretos» | El hook detectó un `.env` o una contraseña. Quítelo del commit (`git restore --staged <archivo>`) y guarde el valor solo en `.env` o en Render. |
 | La CI falla en «Crear .env de prueba» | `.env.example` debe estar en Git (no en `.gitignore`) y sin valores reales. |
+| `dotnet ef`, `dotnet test` o `dotnet run`: «Could not load file or assembly … Makoto.Api.dll. Una directiva de Control de aplicaciones bloqueó este archivo (0x800711C7)» | No es un error del código: Windows (**Control inteligente de aplicaciones** o una directiva WDAC del equipo) bloquea la DLL recién compilada porque no está firmada. 1) Desbloquee la carpeta: `Get-ChildItem -Recurse \| Unblock-File` desde la raíz del repo, borre `bin` y `obj` y compile de nuevo. 2) Si sigue: Seguridad de Windows → Control de aplicaciones y navegador → Control inteligente de aplicaciones → Desactivado (no se puede volver a activar sin reinstalar Windows). 3) Sin tocar Windows: genere la migración en Docker (ver «Base de datos y migraciones»). Confirme la causa en el Visor de eventos → Microsoft → Windows → CodeIntegrity → Operational |
 | `dotnet ef`: «No project was found» | El comando se ejecutó fuera de `backend/Makoto.Api`. Desde la raíz del repositorio: `dotnet ef migrations add <Nombre> --project backend/Makoto.Api`. |
 | `GET …/pistas/2/audio` responde `409 Pista bloqueada` | Es lo esperado: la voz 2 se desbloquea cuando la PWA avisa que la voz 1 terminó (`POST …/pistas/1/fin`). |
 | Tras actualizar a T2-07, la API falla con `column s.orden_condiciones does not exist` | Falta la migración: `dotnet ef migrations add OrdenIntraSujeto` en `backend/Makoto.Api` y volver a arrancar. |
@@ -696,6 +755,14 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 | Tras actualizar a D-15, `relation "ajustes" does not exist` | Falta la migración: `dotnet ef migrations add AjustesVoiceStudio --project backend/Makoto.Api` |
 | Panel de voces: «Not Found» al generar (o falta el JSON de metadatos) | En Colab está el `main.py` antiguo (el de la carpeta del Escritorio), que no tiene `/api/audio/{id}/meta` ni el campo `origin`. Suba `Modulo_Extraccion/main.py` del repo en la celda 2 (responda `s` para reemplazarlo), ejecute la celda 5 y pegue la URL nueva |
 | Subir un video: `413` | El túnel de Colab admite hasta 100 MB. Recorte el video o extraiga solo el audio |
+| Tras actualizar a D-16, `column c.activa does not exist` o `relation "audios_voz" does not exist` | Falta la migración: `dotnet ef migrations add VocesDinamicas --project backend/Makoto.Api` |
+| A2: «El procesador de audio no está instalado en este servidor» | La API no encuentra `procesar.py` o Python. En Render, despliegue con el `Dockerfile.render` de D-16. En local, instale `tools/audio-pipeline/requirements.txt` y defina `Pipeline__Python` (p. ej. `python`) |
+| A2: «No se detectó voz en el audio» (`422`) | El archivo está en silencio o es música. Suba la pista con la voz |
+| A2: «No se pudo leer el audio» (`422`) | El archivo está dañado o no es audio. Conviértalo a WAV o MP3 |
+| A2: «Ya hay participantes» al guardar | Es lo esperado si ya hay sesiones: confirme solo si quiere cambiar el conjunto de voces del estudio (se analiza por separado) |
+| A2: «Las voces activas difieren X s en duración» (`422`) | Desactive la voz más larga o la más corta, o vuelva a generarla con otra velocidad |
+| A2: «Voz en uso» al eliminar | Algún participante la escuchó: se conserva para el análisis. Déjela inactiva |
+| Participante: «El audio de esta voz no está certificado» (`503`) tras D-16 | La voz no tiene su audio en Neon: el log del arranque dice cuántas se importaron. Compruebe que `datos/audios/certificados/*.mp3` está en el commit desplegado y vuelva a desplegar |
 | Certificación rechazada por duración | Ajuste `velocidad` por voz en `config.json` y repita `generar` y `certificar`. |
 
 Para la revisión con el Tutor 2, la misma verificación contra Neon: ver [docs/revisiones/REV-TEC-03.md](docs/revisiones/REV-TEC-03.md), sección 5.
@@ -754,6 +821,16 @@ Para la revisión con el Tutor 2, la misma verificación contra Neon: ver [docs/
 - [ ] El final pide ranking, pregunta abierta y observaciones (ya no edad ni sexo).
 - [ ] `SELECT edad, genero, carrera, semestre, pss, pss_total FROM datos_participante ORDER BY perfil_utc DESC LIMIT 5;` muestra el perfil, con `pss_total` entre 0 y 16.
 - [ ] `tools/revision/resultados.sql` trae `intencion`, `pss_total`, `congruencia_genero` y `atn_1`.
+
+## Verificación de D-16 fase 1 (A2 · voces del experimento)
+
+- [ ] Primer arranque en Render: log «Audios importados a la base de datos: 6 de 6» y `SELECT condicion_vocal_id, length(mp3) FROM audios_voz;` devuelve 6 filas.
+- [ ] Un participante de prueba escucha las 6 voces como antes (mismo orden contrabalanceado).
+- [ ] `/admin/voces` muestra las 6 voces certificadas y activas («Voz 1…6»); el botón ▶ reproduce cada una.
+- [ ] Subir un WAV de prueba: aparece inactiva al final con su F0, duración y estado. Un archivo de texto renombrado a `.mp3` responde «No se pudo leer el audio».
+- [ ] Desactivar una voz y guardar con sesiones existentes pide confirmación; al confirmar, una sesión nueva recibe 5 voces.
+- [ ] Con la cuenta `Investigador`, A2 se ve sin botones de cambio y `PUT /api/admin/voces/conjunto` responde `403`.
+- [ ] `pytest -q tests` en `tools/audio-pipeline` (incluye `test_procesar.py`) y `dotnet test` en verde.
 
 ## Verificación de T2-12 (Dashboard y CSV · REV-TEC 06)
 
