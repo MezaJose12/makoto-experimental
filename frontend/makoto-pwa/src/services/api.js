@@ -77,6 +77,11 @@ export const cuentas = {
 export const admin = {
   condiciones: (clave) => request('/api/admin/condiciones', conClave(clave)),
   cuotas: (clave) => request('/api/admin/cuotas', conClave(clave)),
+  // T2-12: indicadores, contrabalanceo, telemetría reciente y dataset anonimizado (CSV)
+  resumen: (token) => request('/api/admin/resumen', conClave(token)),
+  balance: (token) => request('/api/admin/balance', conClave(token)),
+  telemetria: (token) => request('/api/admin/telemetria', conClave(token)),
+  csv: (token) => blobConClave('/api/admin/exportar.csv', token),
 }
 
 // ── D-15 · Voice Studio (A5 «Voz a partir de un audio») ──

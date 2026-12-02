@@ -63,7 +63,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | Archivo | Qué hace | Tarea |
 | --- | --- | --- |
 | `SesionesController.cs` | Endpoints públicos:<br>· `POST /api/sesiones` (consentimiento → orden de voces);<br>· `GET /{id}` (para retomar);<br>· `POST /{id}/perfil` (D-17: perfil anónimo y PSS-4, antes de la primera voz);<br>· `GET /{id}/pistas/{k}/audio` (MP3 de la posición k, bloqueado hasta terminar la anterior);<br>· `POST /{id}/pistas/{k}/fin` (desbloquea la siguiente y renueva la reserva).<br>· `POST /{id}/eventos` (telemetría con validación y tope de 1000 por sesión);<br>· en `/fin` registra `PistaVerificada` (tiempo real con el reloj del servidor contra la duración certificada).<br>· T2-08: `GET /instrumento`, `POST /{id}/pistas/{k}/evaluacion` (una vez por voz, en orden, completa) y `POST /{id}/finalizar` (ranking y datos; cierra la sesión). Audio y fin exigen la evaluación de la voz anterior | T2-05, T2-07, T2-08, T2-10 ✅ |
-| `AdminController.cs` | `GET /api/admin/condiciones`, `GET /api/admin/cuotas` (por voz escuchada primero) y `GET /api/admin/telemetria` (resumen por sesión y línea de tiempo, T2-10), con sesión JWT de administrador (T2-20) y el límite de 30 solicitudes por minuto | T2-02, T2-18, T2-20 ✅ |
+| `AdminController.cs` | Dashboard: `condiciones`, `cuotas`, `resumen` (indicadores A1), `balance` (voz × posición), `telemetria` y `exportar.csv` (dataset anonimizado en formato largo). Sesión JWT (Admin o Investigador) y límite de 30 solicitudes por minuto | T2-02, T2-12, T2-18, T2-20 ✅ |
 | `AuthController.cs` | Login con Identity (`UserManager`): JWT de 2 h, bloqueo de 1 min tras 5 fallos, 10 intentos/min por IP, mismo mensaje si el usuario no existe. `sesion`, `logout` (revoca) y `contrasena`. Todo queda en `accesos_admin` | T2-20 ✅ |
 | `UsuariosController.cs` | Solo Admin: listar, crear (Admin o Investigador) y eliminar cuentas; `GET /api/admin/accesos` | T2-20 ✅ |
 | `VoiceStudioController.cs` | `/api/admin/voice-studio/*`: puente entre el panel y Voice Studio (Colab). Guarda y prueba la URL del túnel, lista, sube (≤ 100 MB, con tramo), escucha y borra voces, sintetiza, avance de trabajos, WAV y metadatos. Reenvía con `VoiceStudio:ApiKey` (solo en el servidor); traduce el 401 de Colab a 502 y la caída a 503. Límite propio de 120/min | D-15 ✅ |
@@ -118,6 +118,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `Services/CuadradoLatino.cs` | Órdenes de Williams: cada voz por igual en cada posición y cada par A→B por igual | T2-07 ✅ |
 | `Security/TokenAdmin.cs` | Emite y valida el JWT HS256 (RFC 7519) sin paquetes externos: algoritmo exacto, firma en tiempo constante, emisor, audiencia, rol y vencimiento | T2-20 ✅ |
 | `Security/IdentityErroresEs.cs` | Mensajes de Identity en español | T2-20 ✅ |
+| `Services/ExportadorCsv.cs` | CSV RFC 4180 con cultura invariante, BOM UTF-8 y protección contra inyección de fórmulas | T2-12 ✅ |
 | `Services/RegistroAccesos.cs` | Escribe la auditoría del panel (`accesos_admin`) | T2-20 ✅ |
 | `Data/Configurations/IdentityConfiguration.cs` | Nombres `identity_*` en snake_case para las tablas de Identity | T2-20 ✅ |
 | `Security/AdminAutenticadoAttribute.cs` | `[AdminAutenticado(Roles = …)]`: JWT válido, sello de seguridad vigente (revocación) y rol permitido; si no, `401` o `403` | T2-20 ✅ |
@@ -167,7 +168,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `src/modules/dashboard/AccesoAdmin.jsx` | A0 «Acceso del administrador»: usuario y contraseña | T2-20 ✅ |
 | `src/modules/dashboard/CuentaView.jsx` | *Cuenta y accesos* (`/admin/cuenta`): cambiar contraseña; con rol Admin, usuarios y registro de accesos | T2-20 ✅ |
 | `src/modules/dashboard/sesionAdmin.js` | Guarda el JWT y su vencimiento solo en la pestaña (`sessionStorage`) | T2-20 ✅ |
-| `src/modules/dashboard/DashboardView.jsx` | Panel actual: tablas de cuotas y condiciones (se cargan al entrar) y enlace a A5. Se rehace con las 4 tarjetas del Figma | 🟡 T2-12, D-16 |
+| `src/modules/dashboard/DashboardView.jsx` | A1: indicadores, «Descargar resultados (CSV)», 4 tarjetas de acción, cuotas en vivo, contrabalanceo y sesiones recientes; se actualiza cada 30 s | T2-12 ✅ |
 | `src/modules/dashboard/VozDesdeAudioView.jsx` | A5 «Voz a partir de un audio» (`/admin/voz-desde-audio`): conexión con Colab, subir audio o video con forma de onda y tramo, avance de subida y de proceso, voces (escuchar, borrar), generar guion con semilla y velocidad, WAV y JSON. Audios como blob (CSP `media-src blob:`) | D-15 ✅ |
 
 ## `datos/audios`

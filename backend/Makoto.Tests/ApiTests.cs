@@ -308,4 +308,16 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    // T2-12: los datos del Dashboard y el CSV exigen sesión del panel
+    [Theory]
+    [InlineData("/api/admin/resumen")]
+    [InlineData("/api/admin/balance")]
+    [InlineData("/api/admin/exportar.csv")]
+    public async Task DashboardYCsv_SinSesion_Responde401(string ruta)
+    {
+        var response = await factory.CreateClient().GetAsync(ruta);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
 }

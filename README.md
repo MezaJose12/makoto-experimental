@@ -320,6 +320,53 @@ El panel (`/admin`, incluida la pantalla A5) exige iniciar sesión. Se usa **ASP
 | `GET / POST /api/admin/usuarios` · `DELETE /api/admin/usuarios/{id}` | Admin | Cuentas del panel (`{usuario, contrasena, rol}`) |
 | `GET /api/admin/accesos?limite=100` | Admin | Registro de accesos |
 
+## Dashboard A1 y exportación CSV (T2-12 · REV-TEC 06)
+
+`/admin`, con sesión. Sigue el Figma A1 y se actualiza cada 30 s mientras la pestaña está visible.
+
+- **Indicadores:**
+  - participantes completos (y la meta);
+  - sesiones en curso (y expiradas);
+  - voces activas;
+  - voces certificadas.
+  - Debajo: duración media, excluidos por control de atención y última sesión.
+- **«Descargar resultados (CSV)»:** dataset anonimizado (detalle abajo). Lo pueden descargar Admin e Investigador.
+- **Las 4 tarjetas de acción:**
+  - Tarjeta 4 → A5 (Voice Studio, solo Admin).
+  - Las tarjetas 1 a 3 dicen «Próximamente» (A2–A4, después del hito del 50 %).
+- **Cuotas en vivo:** por voz, las evaluaciones de sesiones completas (con barra hacia la meta), cuántas sesiones empezaron por esa voz y cuántas están en curso.
+- **Contrabalanceo voz × posición:** veces que cada voz se escuchó en 1.º, 2.º… lugar. Con el cuadrado latino las filas deben quedar parejas.
+- **Sesiones recientes:** voces verificadas, intentos de adelantar, salidas de la página y latencia.
+- **No muestra puntajes de PETS por voz:** el equipo no ve resultados parciales mientras se recogen datos. Se analizan con el CSV al cerrar la recolección.
+
+**Meta de participantes:** en Render → Environment, `Estudio__MetaParticipantes`. Ejemplo: `36`, múltiplo de 6 para completar filas del cuadrado latino. Use el número del análisis de potencia (T1-07). Con `0` no se muestra meta.
+
+**CSV** (`GET /api/admin/exportar.csv`, formato largo: **una fila por participante y voz**, solo sesiones completas):
+
+| Grupo | Columnas |
+| --- | --- |
+| Sesión | `participante` (código `MK-…`), `fecha` (solo el día), `consentimiento`, `fila_cuadrado`, `posicion` |
+| Voz | `voz`, `genero_voz`, `nivel_f0`, `f0_medido_hz` |
+| Puntajes | `pets_er`, `pets_ut`, `pets_total` (0,6·ER + 0,4·UT), `calidez`, `intencion` |
+| Ítems | `pets_e1`…`pets_u4`, `cal_1`…`cal_4`, `int_1`, `int_2`, `atn_1` (para la fiabilidad, α de Cronbach) |
+| Chequeos | `genero_percibido`, `tono`, `naturalidad`, `escucha_completa`, `pista_verificada` (T2-10), `puesto_ranking`, `comentario` |
+| Perfil (D-17) | `edad`, `sexo`, `carrera`, `semestre`, `experiencia_voz`, `pss_1`…`pss_4`, `pss_total`, `congruencia_genero` |
+| Exclusión y final | `atencion_valor`, `atencion_ok`, `pregunta_abierta`, `observaciones`, `duracion_min` |
+
+- **Exclusiones:** el CSV trae **todas** las sesiones completas, con banderas. En el análisis principal filtre `pista_verificada = 1`, `escucha_completa = 1` y `atencion_ok = 1` (criterios de `docs/instrumentos.md`) e informe cuántas filas quedaron fuera.
+- **Anonimizado:** sin id interno de sesión, IP ni hora exacta.
+- **Protección contra fórmulas:** los textos que empiezan con `= + - @` llevan un apóstrofo delante (inyección de fórmulas en Excel).
+- **Formato:** UTF-8 con BOM, separador `,` y punto decimal (R: `read.csv`; Python: `pandas.read_csv`; SPSS: separador coma). **En Excel en español:** Datos → Obtener datos → Desde texto/CSV → delimitador «Coma». No lo abra con doble clic, porque Excel usaría «;» y la coma decimal.
+
+**Por API** (para la revisión del tutor):
+```powershell
+$U = "https://makoto-experimental.onrender.com"
+$t = (Invoke-RestMethod -Method Post "$U/api/auth/login" -ContentType "application/json" -Body '{"usuario":"admin","contrasena":"<contraseña>"}').token
+Invoke-RestMethod "$U/api/admin/resumen" -Headers @{ Authorization = "Bearer $t" }
+Invoke-RestMethod "$U/api/admin/balance" -Headers @{ Authorization = "Bearer $t" }
+Invoke-WebRequest "$U/api/admin/exportar.csv" -Headers @{ Authorization = "Bearer $t" } -OutFile resultados.csv
+```
+
 ## Flujo del participante: bienvenida, perfil anónimo e instrumentos (D-17)
 
 1. `/`: **bienvenida** (`BienvenidaView.jsx`). Presenta el estudio (≈ 25 min, anónimo, voluntario) y tiene el botón «Participar en el estudio». Abajo hay un enlace discreto a «Acceso administrador». Conserva el código del laboratorio: `/?codigo=XXXX` pasa a `/estudio?codigo=XXXX`. Los enlaces y QR que ya circulan siguen funcionando.
@@ -516,6 +563,7 @@ También puede definir la variable de entorno `DATABASE_URL` con la URI que entr
 | `Audios__Ruta` | Carpeta de audios | `/app/datos/audios` |
 | `Cors__Origenes__0` | Origen permitido de la PWA | `http://localhost:5173` |
 | `PORT` | Puerto, si la plataforma lo define (Render) | `8080` |
+| `Estudio__MetaParticipantes` | T2-12: meta de participantes completos (Dashboard). `0` = sin meta | `36` |
 | `Jwt__Clave` | T2-20: firma los JWT del panel (mínimo 32 caracteres). Render la genera | (secreto) |
 | `Jwt__MinutosValidez` | T2-20: duración de la sesión del panel | `120` |
 | `Admin__Usuario` | T2-20: usuario del panel que se crea al arrancar | `admin` |
@@ -629,6 +677,9 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 | Participante: «Complete sus datos antes de escuchar las voces» (`409`) | La sesión no tiene perfil (D-17). Recargue la página: vuelve a la pantalla «Sobre ti» |
 | Participante: el enlace viejo `/?codigo=…` muestra la bienvenida en lugar del consentimiento | Es lo esperado (D-17): «Participar en el estudio» lleva a `/estudio?codigo=…` con el mismo código |
 | `resultados.sql`: faltan filas de algunos participantes | Desde D-17 se excluyen las sesiones con control de atención < 90 (`atn_1`). Para verlas, quite esa condición del `WHERE` |
+| CSV en Excel: todo en una columna o los decimales mal | Excel en español usa «;» y coma decimal. Impórtelo con Datos → Desde texto/CSV → delimitador «Coma» |
+| CSV: un comentario aparece con `'` delante | Es la protección contra fórmulas: el texto empezaba con `= + - @`. Quítelo al analizar si hace falta |
+| Dashboard: la barra de «Evaluaciones» no aparece | No hay meta definida: agregue `Estudio__MetaParticipantes` en Render y despliegue |
 | Panel: «Login no configurado» (`503`) | Falta `Jwt__Clave` (mínimo 32 caracteres) en Render → Environment. Agréguela y despliegue |
 | Panel: «Usuario o contraseña incorrectos» con la contraseña correcta | La cuenta se creó con otra `Admin__ContrasenaInicial`, o no se creó (el log dice «nadie puede entrar»). Use `Admin__RestablecerContrasena=true` (ver «Login del panel con ASP.NET Core Identity») |
 | Tras migrar a Identity, la contraseña de antes no sirve | La tabla `administradores` se reemplazó por `identity_usuarios`: la cuenta se vuelve a crear con `Admin__ContrasenaInicial` en el primer arranque. Si ya existía otra, use `Admin__RestablecerContrasena=true` |
@@ -703,4 +754,12 @@ Para la revisión con el Tutor 2, la misma verificación contra Neon: ver [docs/
 - [ ] El final pide ranking, pregunta abierta y observaciones (ya no edad ni sexo).
 - [ ] `SELECT edad, genero, carrera, semestre, pss, pss_total FROM datos_participante ORDER BY perfil_utc DESC LIMIT 5;` muestra el perfil, con `pss_total` entre 0 y 16.
 - [ ] `tools/revision/resultados.sql` trae `intencion`, `pss_total`, `congruencia_genero` y `atn_1`.
+
+## Verificación de T2-12 (Dashboard y CSV · REV-TEC 06)
+
+- [ ] `/admin` muestra los 4 indicadores, las 4 tarjetas, las cuotas, el contrabalanceo y las sesiones recientes. Tras completar una sesión, los números cambian en ≤ 30 s.
+- [ ] «Descargar resultados (CSV)» baja `makoto-resultados-AAAA-MM-DD.csv`: una fila por participante y voz, sin ids internos ni IP.
+- [ ] Con la cuenta `Investigador` también se descarga el CSV y se ven las cuotas; la Tarjeta 4 dice «Solo administrador».
+- [ ] Sin sesión, `/api/admin/resumen`, `/balance` y `/exportar.csv` responden `401`.
+- [ ] Importado en Excel o R, `pets_total` coincide con `tools/revision/resultados.sql` para las mismas filas.
 
