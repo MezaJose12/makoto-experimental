@@ -153,14 +153,28 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    // T2-08: menores de 18 y valores fuera de escala no se aceptan en el cierre
+    // D-17: el cierre solo lleva el ranking, la pregunta abierta y las observaciones
     [Theory]
-    [InlineData("""{"ranking":[1,2],"edad":17,"genero":"Otro","experienciaVoz":3}""")]
-    [InlineData("""{"ranking":[1,2],"edad":20,"genero":"Robot","experienciaVoz":3}""")]
-    [InlineData("""{"ranking":[1,2],"edad":20,"genero":"Otro","experienciaVoz":6}""")]
+    [InlineData("""{"ranking":[]}""")]
+    [InlineData("""{"preguntaAbierta":"x"}""")]
     public async Task Finalizar_ConDatosInvalidos_Responde400(string cuerpo)
     {
         var response = await factory.CreateClient().PostAsync($"/api/sesiones/{Guid.NewGuid()}/finalizar",
+            new StringContent(cuerpo, System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    // D-17: el perfil anónimo del inicio rechaza menores de 18 y valores fuera de escala antes de tocar la base
+    [Theory]
+    [InlineData("""{"edad":17,"sexo":"Femenino","experienciaVoz":3,"pss":[{"itemId":18,"valor":1}]}""")]
+    [InlineData("""{"edad":20,"sexo":"Otro","experienciaVoz":3,"pss":[{"itemId":18,"valor":1}]}""")]
+    [InlineData("""{"edad":20,"sexo":"Masculino","experienciaVoz":6,"pss":[{"itemId":18,"valor":1}]}""")]
+    [InlineData("""{"edad":20,"sexo":"Masculino","semestre":13,"experienciaVoz":3,"pss":[{"itemId":18,"valor":1}]}""")]
+    [InlineData("""{"edad":20,"sexo":"Masculino","experienciaVoz":3,"pss":[]}""")]
+    public async Task Perfil_ConDatosInvalidos_Responde400(string cuerpo)
+    {
+        var response = await factory.CreateClient().PostAsync($"/api/sesiones/{Guid.NewGuid()}/perfil",
             new StringContent(cuerpo, System.Text.Encoding.UTF8, "application/json"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

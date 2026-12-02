@@ -78,7 +78,7 @@ fieldset.item .opciones { clear: both; }
 .opcion input { position: absolute; opacity: 0; pointer-events: none; }
 .opcion:has(input:focus-visible) { outline: 2px solid var(--acento); outline-offset: 2px; }
 .opcion.elegida { background: var(--acento); border-color: var(--acento); color: var(--superficie); }
-.item textarea, .item input.corto { display: block; width: 100%; margin-top: 6px; font: inherit; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; background: var(--fondo); color: inherit; }
+.item textarea, .item input.corto, .item input.texto { display: block; width: 100%; margin-top: 6px; font: inherit; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; background: var(--fondo); color: inherit; }
 .item input.corto { max-width: 120px; }
 .ranking { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
 .ranking li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 10px; background: var(--fondo); }
@@ -131,3 +131,12 @@ p.ok { color: var(--acento); }
 .vs-resultado { margin-top: 16px; padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--acento) 8%, var(--superficie)); }
 button.peligro { background: var(--error); }
 code { overflow-wrap: anywhere; }
+
+/* ── D-17: bienvenida ── */
+.bienvenida h1 { font-size: 1.35rem; margin: 8px 0 12px; }
+.bienvenida > p:not(.nota) { text-align: left; }
+.datos-estudio { list-style: none; padding: 0; margin: 18px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.datos-estudio li { padding: 12px; border: 1px solid var(--borde); border-radius: 10px; display: flex; flex-direction: column; gap: 2px; }
+.datos-estudio span { font-size: .85rem; opacity: .8; }
+
+.nota a { color: inherit; }

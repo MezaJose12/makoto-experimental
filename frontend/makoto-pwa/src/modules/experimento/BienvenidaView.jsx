@@ -1,0 +1,31 @@
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+
+// D-17 · Pantalla de inicio (raíz del sitio). Presenta el estudio y lleva al consentimiento conservando el
+// código del laboratorio (?codigo=…). El acceso del administrador queda como un enlace discreto.
+const haySesion = () => { try { return Boolean(sessionStorage.getItem('makoto.sesion')) } catch { return false } }
+
+export default function BienvenidaView() {
+  const navegar = useNavigate()
+  const { search } = useLocation()
+  const continuar = haySesion()
+
+  return (
+    <div className="pila">
+      <section className="tarjeta titulo-proyecto bienvenida">
+        <p className="nota">Universidad de las Fuerzas Armadas ESPE · Ingeniería en Tecnologías de la Información</p>
+        <h1>Efecto del género y la frecuencia vocal en la empatía percibida de un chatbot de apoyo emocional estudiantil</h1>
+        <p>
+          Queremos saber cómo perciben los estudiantes distintas voces de un asistente de apoyo emocional.
+          Escucharás varias respuestas de voz a un mensaje sobre estrés académico y contarás qué te transmitió cada una.
+        </p>
+        <ul className="datos-estudio">
+          <li><strong>≈ 25 min</strong><span>con audífonos o altavoz</span></li>
+          <li><strong>Anónimo</strong><span>sin nombre, correo ni cédula</span></li>
+          <li><strong>Voluntario</strong><span>puedes salir cuando quieras</span></li>
+        </ul>
+        <button onClick={() => navegar(`/estudio${search}`)}>{continuar ? 'Continuar mi participación' : 'Participar en el estudio'}</button>
+      </section>
+      <p className="nota centro"><Link to="/admin">Acceso administrador</Link></p>
+    </div>
+  )
+}

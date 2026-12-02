@@ -8,6 +8,8 @@ import ReproductorBloqueado from './ReproductorBloqueado.jsx'
 // T2-08: Test por voz (P4) y comparación final con datos anónimos (P5)
 import EvaluacionVoz from './EvaluacionVoz.jsx'
 import ComparacionFinal from './ComparacionFinal.jsx'
+// D-17: perfil anónimo (edad, sexo, carrera, semestre, experiencia y PSS-4) antes de la primera voz
+import PerfilParticipante from './PerfilParticipante.jsx'
 
 // T2-18: el código del estudio llega en el enlace del laboratorio (?codigo=XXXX), nunca en el código de la PWA
 const leerCodigoAcceso = () => new URLSearchParams(window.location.search).get('codigo') ?? undefined
@@ -57,7 +59,7 @@ function Progreso({ pistas, actual, evaluando }) {
 const MensajeError = ({ texto }) => texto ? <p role="alert" className="error">{texto}</p> : null
 
 // T2-07 · Flujo del participante (Figma P1–P3; P4–P6 llegan con T2-08):
-// consentimiento → prueba de audio y situación → [escucha de la voz k → evaluación de la voz k] × n → fin
+// consentimiento → perfil anónimo (D-17) → prueba de audio y situación → [escucha de la voz k → evaluación de la voz k] × n → fin
 export default function ExperimentoView() {
   // Sin sesión guardada se empieza directamente en el consentimiento
   const [paso, setPaso] = useState(() => (leerSesion() ? 'cargando' : 'consentimiento'))
@@ -68,7 +70,7 @@ export default function ExperimentoView() {
   const [terminada, setTerminada] = useState(false)
   const [error, setError] = useState(null)
   const [ocupado, setOcupado] = useState(false)
-  const [items, setItems] = useState(null)      // T2-08: ítems de PETS y Calidez (se cargan una vez)
+  const [items, setItems] = useState(null)      // T2-08: ítems del Test (D-17: + intención, control y PSS-4)
   const [codigo, setCodigo] = useState(null)    // T2-08: código anónimo que se muestra al final (P6)
 
   // T2-08: el cuestionario se descarga mientras el participante escucha, para no esperar al evaluar
@@ -101,7 +103,9 @@ export default function ExperimentoView() {
         setSesion(s)
         const total = s.pistas.length
         // T2-08: retoma en el punto exacto: evaluación pendiente, siguiente voz o comparación final
-        if (s.pistasEvaluadas >= total) { setActual(total); setPaso('fin') }
+        // D-17: si aún no completó el perfil anónimo, vuelve a él
+        if (!s.perfilCompleto) { setActual(1); setPaso('perfil') }
+        else if (s.pistasEvaluadas >= total) { setActual(total); setPaso('fin') }
         else if (s.pistasEscuchadas > s.pistasEvaluadas) { setActual(s.pistasEvaluadas + 1); setPaso('evaluacion') }
         else { setActual(s.pistasEvaluadas + 1); setPaso(s.pistasEscuchadas === 0 ? 'preparacion' : 'escucha') }
       })
@@ -113,7 +117,7 @@ export default function ExperimentoView() {
     try {
       const s = await sesiones.iniciar(VERSION_CONSENTIMIENTO, leerCodigoAcceso())
       guardarSesion(s.sesionId)
-      setSesion(s); setActual(1); setPaso('preparacion')
+      setSesion(s); setActual(1); setPaso('perfil')
     } catch (e) {
       setError(e instanceof ApiError && e.status === 403
         ? 'El enlace no tiene un código de estudio válido. Pide el enlace correcto a quien coordina la sesión.'
@@ -163,6 +167,11 @@ export default function ExperimentoView() {
     </div>
   )
 
+  // ── D-17 · Perfil anónimo al inicio ──
+  if (paso === 'perfil') return items
+    ? <PerfilParticipante sesionId={sesion.sesionId} items={items} onGuardado={() => setPaso('preparacion')} />
+    : <><p className="nota centro">Cargando…</p><MensajeError texto={error} /></>
+
   // ── P2 · Prueba de audio y situación ──
   if (paso === 'preparacion') return (
     <div className="pila">
@@ -208,13 +217,14 @@ export default function ExperimentoView() {
     <div className="pila">
       <Progreso pistas={sesion.pistas} actual={actual} evaluando />
       {items
-        ? <EvaluacionVoz key={actual} sesionId={sesion.sesionId} pista={pista} total={total} items={items} onEnviada={siguiente} />
+        ? <EvaluacionVoz key={actual} sesionId={sesion.sesionId} pista={pista} total={total} items={items} onEnviada={siguiente}
+            conControl={actual === sesion.pistaControlAtencion} />
         : <p className="nota centro">Cargando el cuestionario…</p>}
       <MensajeError texto={error} />
     </div>
   )
 
-  // ── P5 · Comparación final y datos anónimos (T2-08) ──
+  // ── P5 · Comparación final y pregunta abierta (T2-08, D-17) ──
   if (paso === 'fin') return (
     <ComparacionFinal sesionId={sesion.sesionId} pistas={sesion.pistas}
       onTerminada={(c) => { olvidarSesion(); setCodigo(c); setPaso('gracias') }} />

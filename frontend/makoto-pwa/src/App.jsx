@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
+import BienvenidaView from './modules/experimento/BienvenidaView.jsx'
 import ExperimentoView from './modules/experimento/ExperimentoView.jsx'
 import TestView from './modules/test/TestView.jsx'
 import DashboardView from './modules/dashboard/DashboardView.jsx'
@@ -16,7 +17,9 @@ export default function App() {
       </header>
       <main className="contenido">
         <Routes>
-          <Route path="/" element={<ExperimentoView />} />
+          {/* D-17: la raíz presenta el estudio; el flujo del participante está en /estudio (conserva ?codigo=) */}
+          <Route path="/" element={<BienvenidaView />} />
+          <Route path="/estudio" element={<ExperimentoView />} />
           <Route path="/test" element={<TestView />} />
           {/* T2-20: todas las rutas del panel exigen sesión (A0 · login con JWT) */}
           <Route path="/admin" element={<PanelAdmin />}>

@@ -26,6 +26,8 @@ export const sesiones = {
   iniciar: (consentimientoVersion, codigoAcceso) =>
     request('/api/sesiones', { method: 'POST', body: { consentimientoAceptado: true, consentimientoVersion, codigoAcceso } }),
   obtener: (id) => request(`/api/sesiones/${id}`),
+  // D-17: perfil anónimo al inicio (edad, sexo, carrera, semestre, experiencia y PSS-4)
+  perfil: (id, datos) => request(`/api/sesiones/${id}/perfil`, { method: 'POST', body: datos }),
   // T2-07: avisa que la pista terminó; el servidor desbloquea la siguiente
   finPista: (id, indice) => request(`/api/sesiones/${id}/pistas/${indice}/fin`, { method: 'POST' }),
   // T2-08: Test (PETS · Calidez) por voz y cierre con la comparación final

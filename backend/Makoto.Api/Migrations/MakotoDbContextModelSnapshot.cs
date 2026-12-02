@@ -211,6 +211,11 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("sesion_id");
 
+                    b.Property<string>("Carrera")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("carrera");
+
                     b.Property<short>("Edad")
                         .HasColumnType("smallint")
                         .HasColumnName("edad");
@@ -230,6 +235,27 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("observaciones");
 
+                    b.Property<DateTime?>("PerfilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("perfil_utc");
+
+                    b.Property<string>("PreguntaAbierta")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("pregunta_abierta");
+
+                    b.PrimitiveCollection<short[]>("Pss")
+                        .HasColumnType("smallint[]")
+                        .HasColumnName("pss");
+
+                    b.Property<short?>("PssTotal")
+                        .HasColumnType("smallint")
+                        .HasColumnName("pss_total");
+
+                    b.Property<short?>("Semestre")
+                        .HasColumnType("smallint")
+                        .HasColumnName("semestre");
+
                     b.HasKey("SesionId");
 
                     b.ToTable("datos_participante", null, t =>
@@ -237,6 +263,10 @@ namespace Makoto.Api.Migrations
                             t.HasCheckConstraint("ck_datos_participante_edad", "edad BETWEEN 18 AND 99");
 
                             t.HasCheckConstraint("ck_datos_participante_experiencia", "experiencia_voz BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("ck_datos_participante_pss", "pss_total IS NULL OR pss_total BETWEEN 0 AND 16");
+
+                            t.HasCheckConstraint("ck_datos_participante_semestre", "semestre IS NULL OR semestre BETWEEN 1 AND 12");
                         });
                 });
 
@@ -600,6 +630,90 @@ namespace Makoto.Api.Migrations
                             Invertido = false,
                             Orden = 14,
                             TextoEs = "sincera"
+                        },
+                        new
+                        {
+                            Id = 15,
+                            Activo = true,
+                            Codigo = "INT_1",
+                            EscalaMax = (short)7,
+                            EscalaMin = (short)1,
+                            Instrumento = "INTENCION",
+                            Invertido = false,
+                            Orden = 15,
+                            TextoEs = "Me gustaría que este asistente me acompañara cuando tenga estrés por los estudios."
+                        },
+                        new
+                        {
+                            Id = 16,
+                            Activo = true,
+                            Codigo = "INT_2",
+                            EscalaMax = (short)7,
+                            EscalaMin = (short)1,
+                            Instrumento = "INTENCION",
+                            Invertido = false,
+                            Orden = 16,
+                            TextoEs = "Recomendaría este asistente a alguien que esté pasando por estrés académico."
+                        },
+                        new
+                        {
+                            Id = 17,
+                            Activo = true,
+                            Codigo = "ATN_1",
+                            EscalaMax = (short)100,
+                            EscalaMin = (short)0,
+                            Instrumento = "CONTROL",
+                            Invertido = false,
+                            Orden = 17,
+                            TextoEs = "Para comprobar que lees con atención, mueve esta barra hasta el final (100)."
+                        },
+                        new
+                        {
+                            Id = 18,
+                            Activo = true,
+                            Codigo = "PSS_1",
+                            EscalaMax = (short)4,
+                            EscalaMin = (short)0,
+                            Instrumento = "PSS4",
+                            Invertido = false,
+                            Orden = 18,
+                            TextoEs = "¿Te has sentido incapaz de controlar las cosas importantes de tu vida?"
+                        },
+                        new
+                        {
+                            Id = 19,
+                            Activo = true,
+                            Codigo = "PSS_2",
+                            EscalaMax = (short)4,
+                            EscalaMin = (short)0,
+                            Instrumento = "PSS4",
+                            Invertido = true,
+                            Orden = 19,
+                            TextoEs = "¿Has confiado en tu capacidad para manejar tus problemas personales?"
+                        },
+                        new
+                        {
+                            Id = 20,
+                            Activo = true,
+                            Codigo = "PSS_3",
+                            EscalaMax = (short)4,
+                            EscalaMin = (short)0,
+                            Instrumento = "PSS4",
+                            Invertido = true,
+                            Orden = 20,
+                            TextoEs = "¿Has sentido que las cosas te van bien?"
+                        },
+                        new
+                        {
+                            Id = 21,
+                            Activo = true,
+                            Codigo = "PSS_4",
+                            EscalaMax = (short)4,
+                            EscalaMin = (short)0,
+                            Instrumento = "PSS4",
+                            Invertido = false,
+                            Orden = 21,
+                            TextoEs = "¿Has sentido que las dificultades se acumulan tanto que no puedes superarlas?"
                         });
                 });
 

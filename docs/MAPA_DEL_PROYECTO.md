@@ -62,7 +62,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 
 | Archivo | Qué hace | Tarea |
 | --- | --- | --- |
-| `SesionesController.cs` | Endpoints públicos:<br>· `POST /api/sesiones` (consentimiento → orden de voces);<br>· `GET /{id}` (para retomar);<br>· `GET /{id}/pistas/{k}/audio` (MP3 de la posición k, bloqueado hasta terminar la anterior);<br>· `POST /{id}/pistas/{k}/fin` (desbloquea la siguiente y renueva la reserva).<br>· `POST /{id}/eventos` (telemetría con validación y tope de 1000 por sesión);<br>· en `/fin` registra `PistaVerificada` (tiempo real con el reloj del servidor contra la duración certificada).<br>· T2-08: `GET /instrumento`, `POST /{id}/pistas/{k}/evaluacion` (una vez por voz, en orden, completa) y `POST /{id}/finalizar` (ranking y datos; cierra la sesión). Audio y fin exigen la evaluación de la voz anterior | T2-05, T2-07, T2-08, T2-10 ✅ |
+| `SesionesController.cs` | Endpoints públicos:<br>· `POST /api/sesiones` (consentimiento → orden de voces);<br>· `GET /{id}` (para retomar);<br>· `POST /{id}/perfil` (D-17: perfil anónimo y PSS-4, antes de la primera voz);<br>· `GET /{id}/pistas/{k}/audio` (MP3 de la posición k, bloqueado hasta terminar la anterior);<br>· `POST /{id}/pistas/{k}/fin` (desbloquea la siguiente y renueva la reserva).<br>· `POST /{id}/eventos` (telemetría con validación y tope de 1000 por sesión);<br>· en `/fin` registra `PistaVerificada` (tiempo real con el reloj del servidor contra la duración certificada).<br>· T2-08: `GET /instrumento`, `POST /{id}/pistas/{k}/evaluacion` (una vez por voz, en orden, completa) y `POST /{id}/finalizar` (ranking y datos; cierra la sesión). Audio y fin exigen la evaluación de la voz anterior | T2-05, T2-07, T2-08, T2-10 ✅ |
 | `AdminController.cs` | `GET /api/admin/condiciones`, `GET /api/admin/cuotas` (por voz escuchada primero) y `GET /api/admin/telemetria` (resumen por sesión y línea de tiempo, T2-10), con sesión JWT de administrador (T2-20) y el límite de 30 solicitudes por minuto | T2-02, T2-18, T2-20 ✅ |
 | `AuthController.cs` | Login con Identity (`UserManager`): JWT de 2 h, bloqueo de 1 min tras 5 fallos, 10 intentos/min por IP, mismo mensaje si el usuario no existe. `sesion`, `logout` (revoca) y `contrasena`. Todo queda en `accesos_admin` | T2-20 ✅ |
 | `UsuariosController.cs` | Solo Admin: listar, crear (Admin o Investigador) y eliminar cuentas; `GET /api/admin/accesos` | T2-20 ✅ |
@@ -75,7 +75,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `MakotoDbContext.cs` | 8 tablas, enums como texto y columnas en snake_case | T2-02 ✅ |
 | `MakotoDbContextFactory.cs` | Solo para `dotnet ef migrations add`; no se conecta a ninguna base | T2-02 ✅ |
 | `ConnectionStringResolver.cs` | Convierte la URI de Neon (`postgresql://…`) a cadena Npgsql con SSL | T2-02 ✅ |
-| `CatalogoInstrumentos.cs` | Los 14 ítems sembrados (PETS ER/UT 0–100 y Calidez 1–7) | T2-08 ✅ |
+| `CatalogoInstrumentos.cs` | Los 21 ítems sembrados: PETS ER/UT 0–100, Calidez 1–7 y, desde D-17, Intención 1–7, control de atención y PSS-4 (0–4, 2 invertidos). Define qué va en cada voz y cuál lleva el control | T2-08, D-17 ✅ |
 | `CatalogoCondiciones.cs` | Las 6 celdas 2×3 sembradas (código, género, nivel, F0 objetivo, archivo MP3) | T2-02, T2-03 ✅ |
 | `CertificacionAudios.cs` | Lee `certificados/certificacion.json` y verifica que cada MP3 exista y su SHA-256 coincida | T2-04 ✅ |
 | `SincronizadorCertificacion.cs` | Al arrancar, copia a `condiciones_vocales` el F0 medido, la duración, la huella y la voz de las celdas válidas. Escribe en el log «Audios certificados: X de 6» | T2-04 ✅ |
@@ -97,7 +97,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | --- | --- | --- | --- |
 | `CondicionVocal.cs` | `condiciones_vocales` | Una voz: género, nivel, F0 objetivo y medido, archivo, SHA-256 | T2-02 ✅ · D-16 la volverá dinámica |
 | `SesionExperimental.cs` | `sesiones_experimentales` | Participación anónima: código `MK-…`, consentimiento, estado, reserva, **orden de voces**, fila del cuadrado latino, pistas escuchadas, **ranking final** (`ranking_condiciones`). `CondicionVocalId` = primera voz | T2-02, T2-07, T2-08 ✅ |
-| `DatosParticipante.cs` | `datos_participante` | Edad (18–99), género, experiencia con asistentes de voz (1–5) y observaciones finales | T2-08 ✅ |
+| `DatosParticipante.cs` | `datos_participante` | Perfil anónimo del inicio (D-17): edad, sexo (columna `genero`), carrera, semestre, experiencia, PSS-4 (`pss`, `pss_total`); al final, pregunta abierta y observaciones | T2-08, D-17 ✅ (migración `PerfilEInstrumentos`) |
 | `Evaluacion.cs` | `evaluaciones` | **Una por voz**: pista, voz evaluada (la decide el servidor), género y tono percibidos, naturalidad, escucha completa, comentario | T2-08 ✅ |
 | `InstrumentoItem.cs` | `instrumento_items` | Ítems de PETS y Calidez (sembrados) | T2-08 ✅ |
 | `RespuestaItem.cs` | `respuestas_item` | Respuesta a cada ítem (validada contra la escala del ítem) | T2-08 ✅ |
@@ -153,14 +153,16 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `src/App.jsx` | Barra «Makoto · Estudio de voz y empatía» y rutas: `/` Experimento, `/test`, `/admin` | T2-02, T2-07 ✅ |
 | `src/index.css` | Colores (los mismos tokens del Figma), tarjetas, burbujas, barra de progreso y reproductor. Modo oscuro | T2-02, T2-07 ✅ |
 | `src/services/api.js` | **Único** lugar que llama a la API: `sesiones.iniciar`, `obtener`, `finPista`, `telemetria.enviar` (con `keepalive`, sin errores visibles), `urlApi`, `admin.*` y `ApiError` (ProblemDetails) | T2-02, T2-07, T2-10 ✅ |
-| `src/modules/experimento/ExperimentoView.jsx` | Flujo del participante (Figma P1–P6; T2-08 agrega P4–P6):<br>1. consentimiento;<br>2. prueba de audio (tono Web Audio) y situación;<br>3. escucha de cada voz;<br>4. evaluación (aviso hasta T2-08);<br>5. fin.<br>Retoma la sesión de la pestaña. Lee `?codigo=` | T2-07 ✅ · P4–P6 ⏳ T2-08 |
+| `src/modules/experimento/ExperimentoView.jsx` | Flujo del participante (Figma P1–P6; T2-08 agrega P4–P6):<br>1. consentimiento (en `/estudio`; D-17);<br>1b. perfil anónimo (D-17);<br>2. prueba de audio (tono Web Audio) y situación;<br>3. escucha de cada voz;<br>4. evaluación (aviso hasta T2-08);<br>5. fin.<br>Retoma la sesión de la pestaña. Lee `?codigo=` | T2-07 ✅ · P4–P6 ⏳ T2-08 |
 | `src/modules/experimento/ReproductorBloqueado.jsx` | Sin controles nativos; impide adelantar y cambiar la velocidad; quita los controles de la pantalla de bloqueo; avisa al terminar. T2-10: informa inicio con latencia, pausas, reanudaciones, fin, intentos bloqueados, cortes y errores (`onEvento`) | T2-07, T2-10 ✅ |
 | `src/modules/experimento/consentimiento.js` | Texto del consentimiento `v2` (varias voces, anónimo, uso estadístico, sin divulgación, mayores de 18) | D-07 ✅ |
 | `src/modules/experimento/estimulo.js` | Mensaje del estudiante (`ESCENARIO`) que se muestra en pantalla | D-05 ✅ |
-| `src/modules/experimento/EvaluacionVoz.jsx` | P4: PETS barajado por voz, Calidez, chequeos y comentario; valida que todo esté respondido; emite `TestSubmit` | T2-08 ✅ |
-| `src/modules/experimento/ComparacionFinal.jsx` | P5: ranking con ↑ ↓ y 5 s de cada voz, observaciones, edad, género y experiencia | T2-08 ✅ |
+| `src/modules/experimento/EvaluacionVoz.jsx` | P4: PETS barajado por voz (+ control de atención en la voz del medio), Calidez, Intención de uso, chequeos y comentario; valida que todo esté respondido; emite `TestSubmit` | T2-08, D-17 ✅ |
+| `src/modules/experimento/ComparacionFinal.jsx` | P5: ranking con ↑ ↓ y 5 s de cada voz, pregunta abierta y observaciones | T2-08, D-17 ✅ |
 | `src/modules/experimento/Escalas.jsx`, `opcionesTest.js` | Controles accesibles: deslizador 0–100 que empieza sin responder y opciones en fila (Likert 1–7) | T2-08 ✅ |
 | `src/modules/test/TestView.jsx` | Marcador de posición de la ruta `/test` (el Test vive ahora dentro del flujo del Experimento) | 🧊 |
+| `src/modules/experimento/BienvenidaView.jsx` | D-17: raíz del sitio. Presenta el estudio, botón «Participar» (conserva `?codigo=`) y enlace discreto al panel | D-17 ✅ |
+| `src/modules/experimento/PerfilParticipante.jsx` | D-17: perfil anónimo al inicio (edad, sexo, carrera, semestre, experiencia) y PSS-4 | D-17 ✅ |
 | `src/modules/dashboard/PanelAdmin.jsx` | Envuelve las rutas `/admin`: sin sesión muestra A0; con sesión, la vista y la barra «Sesión · Cerrar sesión». Pasa `{token, salir}` con `useOutletContext` | T2-20 ✅ |
 | `src/modules/dashboard/AccesoAdmin.jsx` | A0 «Acceso del administrador»: usuario y contraseña | T2-20 ✅ |
 | `src/modules/dashboard/CuentaView.jsx` | *Cuenta y accesos* (`/admin/cuenta`): cambiar contraseña; con rol Admin, usuarios y registro de accesos | T2-20 ✅ |

@@ -1,14 +1,12 @@
 import { useRef, useState } from 'react'
 import { sesiones, urlApi } from '../../services/api.js'
-import { Opciones } from './Escalas.jsx'
 
-// T2-08 · Comparación final y datos anónimos (Figma P5). El ranking se ordena con ↑ ↓ (funciona igual con
-// teclado, mouse y pantalla táctil) y cada voz se puede volver a oír 5 segundos para recordarla.
+// T2-08 · Comparación final (Figma P5). El ranking se ordena con ↑ ↓ (funciona igual con teclado, mouse y
+// pantalla táctil) y cada voz se puede volver a oír 5 segundos para recordarla.
+// D-17: los datos del participante se piden al inicio (perfil); aquí se agrega una pregunta abierta.
 export default function ComparacionFinal({ sesionId, pistas, onTerminada }) {
   const [orden, setOrden] = useState(() => pistas.map((p) => p.indice))
-  const [edad, setEdad] = useState('')
-  const [genero, setGenero] = useState(null)
-  const [experiencia, setExperiencia] = useState(null)
+  const [preguntaAbierta, setPreguntaAbierta] = useState('')
   const [observaciones, setObservaciones] = useState('')
   const [error, setError] = useState(null)
   const [enviando, setEnviando] = useState(false)
@@ -29,14 +27,12 @@ export default function ComparacionFinal({ sesionId, pistas, onTerminada }) {
     setTimeout(() => a.pause(), 5000)
   }
 
-  const edadNum = Number(edad)
-  const edadValida = Number.isInteger(edadNum) && edadNum >= 18 && edadNum <= 99
-
   async function enviar() {
-    if (!edadValida || genero == null || experiencia == null) { setError('Completa tu edad (18 a 99), género y experiencia con asistentes de voz.'); return }
     setEnviando(true); setError(null)
     try {
-      const r = await sesiones.finalizar(sesionId, { ranking: orden, edad: edadNum, genero, experienciaVoz: experiencia, observaciones: observaciones.trim() || null })
+      const r = await sesiones.finalizar(sesionId, {
+        ranking: orden, preguntaAbierta: preguntaAbierta.trim() || null, observaciones: observaciones.trim() || null,
+      })
       sonando.current?.pause()
       onTerminada(r.codigoParticipante)
     } catch (e) { setError(`No se pudo enviar: ${e.message}`) } finally { setEnviando(false) }
@@ -58,22 +54,15 @@ export default function ComparacionFinal({ sesionId, pistas, onTerminada }) {
             </li>
           ))}
         </ol>
+        {/* D-17: pregunta abierta para el análisis cualitativo */}
+        <label className="item" htmlFor="abierta">¿Qué hizo que una voz te pareciera más empática que otra?
+          <textarea id="abierta" maxLength={1000} rows={4} value={preguntaAbierta} onChange={(e) => setPreguntaAbierta(e.target.value)}
+            placeholder="El tono, la calidez, la velocidad, si sonaba natural…" />
+        </label>
         <label className="item" htmlFor="obs">Observaciones generales (opcional)
           <textarea id="obs" maxLength={2000} rows={3} value={observaciones} onChange={(e) => setObservaciones(e.target.value)}
-            placeholder="Diferencias que notaste entre las voces, cuál preferirías y por qué…" />
+            placeholder="Algo más que quieras contarnos sobre el estudio…" />
         </label>
-      </section>
-
-      <section className="tarjeta">
-        <h1>Sobre ti</h1>
-        <p className="nota">Datos anónimos, solo para el análisis estadístico.</p>
-        <label className={edadValida ? 'item' : 'item pendiente'} htmlFor="edad">Edad
-          <input id="edad" type="number" inputMode="numeric" min="18" max="99" value={edad} onChange={(e) => setEdad(e.target.value)} className="corto" />
-        </label>
-        <Opciones nombre="genero-p" texto="Género" valor={genero} onCambio={setGenero}
-          opciones={[['Femenino', 'Femenino'], ['Masculino', 'Masculino'], ['Otro', 'Otro'], ['PrefieroNoDecir', 'Prefiero no decir']]} />
-        <Opciones nombre="exp" texto="¿Con qué frecuencia usas asistentes de voz (Siri, Alexa, Google)?" valor={experiencia} onCambio={setExperiencia}
-          opciones={[[1, 'Nunca'], [2, 'Rara vez'], [3, 'A veces'], [4, 'A menudo'], [5, 'A diario']]} />
         {error && <p role="alert" className="error">{error}</p>}
         <button onClick={enviar} disabled={enviando}>{enviando ? 'Enviando…' : 'Enviar respuestas'}</button>
       </section>

@@ -320,6 +320,23 @@ El panel (`/admin`, incluida la pantalla A5) exige iniciar sesión. Se usa **ASP
 | `GET / POST /api/admin/usuarios` · `DELETE /api/admin/usuarios/{id}` | Admin | Cuentas del panel (`{usuario, contrasena, rol}`) |
 | `GET /api/admin/accesos?limite=100` | Admin | Registro de accesos |
 
+## Flujo del participante: bienvenida, perfil anónimo e instrumentos (D-17)
+
+1. `/`: **bienvenida** (`BienvenidaView.jsx`). Presenta el estudio (≈ 25 min, anónimo, voluntario) y tiene el botón «Participar en el estudio». Abajo hay un enlace discreto a «Acceso administrador». Conserva el código del laboratorio: `/?codigo=XXXX` pasa a `/estudio?codigo=XXXX`. Los enlaces y QR que ya circulan siguen funcionando.
+2. `/estudio`: **consentimiento** (versión `v3`, menciona el perfil y las preguntas de estrés).
+3. **Perfil anónimo** (`PerfilParticipante.jsx`, `POST /api/sesiones/{id}/perfil`):
+   - edad (18–99), sexo, carrera (opcional), semestre (opcional) y experiencia con asistentes de voz;
+   - **PSS-4**: estrés del último mes, 0–16.
+   - Sin nombre, correo ni cuenta. Hasta completarlo, el servidor no entrega ningún audio (`409`).
+4. Prueba de audio y situación. Luego, por cada voz: escucha → **PETS + Calidez + Intención de uso (2 ítems) + chequeos**. En la voz del medio, un **control de atención** mezclado con PETS («mueve esta barra hasta 100»).
+5. **Final:** ranking, **pregunta abierta** («¿Qué hizo que una voz te pareciera más empática?») y observaciones. Los datos personales ya no se piden aquí.
+
+Ítems, fuentes y puntuación: `docs/instrumentos.md` (secciones 4 a 8). Criterio de exclusión: control de atención < 90.
+
+Migración: `dotnet ef migrations add PerfilEInstrumentos --project backend/Makoto.Api`. Agrega 7 ítems al catálogo (2 de intención, 1 de atención y 4 del PSS-4) y las columnas `carrera`, `semestre`, `pss`, `pss_total`, `perfil_utc` y `pregunta_abierta` en `datos_participante`.
+
+Las sesiones que estaban a mitad del Test al desplegar (sin perfil) vuelven a la pantalla del perfil al recargar.
+
 ## Test por voz y comparación final (T2-08)
 
 Pantallas P4–P6 del Figma, ítems de `docs/instrumentos.md`:
@@ -327,7 +344,7 @@ Pantallas P4–P6 del Figma, ítems de `docs/instrumentos.md`:
 | Pantalla | Qué responde el participante | Componente |
 | --- | --- | --- |
 | **P4 · después de cada voz** | PETS (10 deslizadores de 0 a 100, **orden aleatorio en cada voz**), Calidez (4 ítems de 1 a 7), género y tono percibidos, naturalidad, «¿escuchaste completo?» y comentario opcional | `EvaluacionVoz.jsx` |
-| **P5 · al final** | Ranking de las voces (↑ ↓, con 5 s de cada una para recordarlas), observaciones, edad (18–99), género y experiencia con asistentes de voz | `ComparacionFinal.jsx` |
+| **P5 · al final** | Ranking de las voces (↑ ↓, con 5 s de cada una para recordarlas), pregunta abierta y observaciones. Desde D-17, edad, sexo y experiencia se piden al inicio | `ComparacionFinal.jsx` |
 | **P6** | Código anónimo `MK-…` y recurso de Bienestar Estudiantil | `ExperimentoView.jsx` |
 
 Reglas que aplica el servidor:
@@ -609,6 +626,9 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 | `dotnet ef`: «No project was found» | El comando se ejecutó fuera de `backend/Makoto.Api`. Desde la raíz del repositorio: `dotnet ef migrations add <Nombre> --project backend/Makoto.Api`. |
 | `GET …/pistas/2/audio` responde `409 Pista bloqueada` | Es lo esperado: la voz 2 se desbloquea cuando la PWA avisa que la voz 1 terminó (`POST …/pistas/1/fin`). |
 | Tras actualizar a T2-07, la API falla con `column s.orden_condiciones does not exist` | Falta la migración: `dotnet ef migrations add OrdenIntraSujeto` en `backend/Makoto.Api` y volver a arrancar. |
+| Participante: «Complete sus datos antes de escuchar las voces» (`409`) | La sesión no tiene perfil (D-17). Recargue la página: vuelve a la pantalla «Sobre ti» |
+| Participante: el enlace viejo `/?codigo=…` muestra la bienvenida en lugar del consentimiento | Es lo esperado (D-17): «Participar en el estudio» lleva a `/estudio?codigo=…` con el mismo código |
+| `resultados.sql`: faltan filas de algunos participantes | Desde D-17 se excluyen las sesiones con control de atención < 90 (`atn_1`). Para verlas, quite esa condición del `WHERE` |
 | Panel: «Login no configurado» (`503`) | Falta `Jwt__Clave` (mínimo 32 caracteres) en Render → Environment. Agréguela y despliegue |
 | Panel: «Usuario o contraseña incorrectos» con la contraseña correcta | La cuenta se creó con otra `Admin__ContrasenaInicial`, o no se creó (el log dice «nadie puede entrar»). Use `Admin__RestablecerContrasena=true` (ver «Login del panel con ASP.NET Core Identity») |
 | Tras migrar a Identity, la contraseña de antes no sirve | La tabla `administradores` se reemplazó por `identity_usuarios`: la cuenta se vuelve a crear con `Admin__ContrasenaInicial` en el primer arranque. Si ya existía otra, use `Admin__RestablecerContrasena=true` |
@@ -674,3 +694,13 @@ Para la revisión con el Tutor 2, la misma verificación contra Neon: ver [docs/
 - [ ] En *Cuenta y accesos*: cambiar la contraseña, crear `tutor` (Investigador) y ver los eventos en el registro de accesos.
 - [ ] Con `tutor`: ve las cuotas, no ve Voice Studio ni usuarios (`403` en sus rutas).
 - [ ] En la base, `SELECT user_name, left(password_hash, 10) FROM identity_usuarios;` muestra un hash (`AQAAAAIAAY…`), nunca la contraseña.
+
+## Verificación de D-17 (bienvenida, perfil e instrumentos)
+
+- [ ] `https://makoto-experimental.onrender.com/?codigo=<código>` muestra la bienvenida; «Participar» lleva al consentimiento con el mismo código.
+- [ ] Tras aceptar aparece «Sobre ti» (edad, sexo, carrera, semestre, experiencia) y «Cómo te has sentido» (PSS-4). Sin completarlo no se puede escuchar.
+- [ ] Cada voz pide PETS, Calidez, los 2 ítems de intención y los chequeos. Solo la 3.ª voz tiene la barra «mueve esta barra hasta el final (100)».
+- [ ] El final pide ranking, pregunta abierta y observaciones (ya no edad ni sexo).
+- [ ] `SELECT edad, genero, carrera, semestre, pss, pss_total FROM datos_participante ORDER BY perfil_utc DESC LIMIT 5;` muestra el perfil, con `pss_total` entre 0 y 16.
+- [ ] `tools/revision/resultados.sql` trae `intencion`, `pss_total`, `congruencia_genero` y `atn_1`.
+

@@ -2,7 +2,8 @@
 // Si cambia cualquier frase, suba la VERSION: se guarda en cada sesión (consentimiento_version)
 // para saber qué texto aceptó cada persona.
 // v2 (25/11): diseño intra-sujeto, el participante escucha y evalúa todas las voces activas
-export const VERSION_CONSENTIMIENTO = 'v2'
+// v3 (02/12, D-17): perfil anónimo al inicio (edad, sexo, carrera, semestre) y preguntas sobre el estrés del último mes
+export const VERSION_CONSENTIMIENTO = 'v3'
 
 export const CONSENTIMIENTO = {
   titulo: 'Consentimiento informado',
@@ -17,9 +18,11 @@ export const CONSENTIMIENTO = {
     {
       titulo: '¿Qué harás?',
       texto:
-        'Leerás el mensaje de un estudiante con estrés académico y escucharás varias respuestas de voz del ' +
-        'asistente (unos 40 segundos cada una; usa audífonos o el altavoz con volumen suficiente). Después de ' +
-        'cada una responderás unas preguntas y al final compararás las voces. En total, unos 25 minutos.',
+        'Primero responderás unos datos generales (edad, sexo, carrera y semestre) y cuatro preguntas sobre cómo ' +
+        'te has sentido el último mes. Luego leerás el mensaje de un estudiante con estrés académico y escucharás ' +
+        'varias respuestas de voz del asistente (unos 40 segundos cada una; usa audífonos o el altavoz con volumen ' +
+        'suficiente). Después de cada una responderás unas preguntas y al final compararás las voces. En total, ' +
+        'unos 25 minutos.',
     },
     {
       titulo: 'Participación voluntaria',
@@ -30,7 +33,8 @@ export const CONSENTIMIENTO = {
     {
       titulo: 'Tus datos están protegidos',
       texto:
-        'Tu participación es anónima: no pedimos tu nombre, cédula ni correo, y no guardamos tu dirección IP. ' +
+        'Tu participación es anónima: no pedimos tu nombre, cédula ni correo, no creas ninguna cuenta y no ' +
+        'guardamos tu dirección IP. Los datos generales se usan solo para describir al grupo. ' +
         'Recibirás un código aleatorio. No se graba tu voz ni tu imagen. Las respuestas se guardan en una base ' +
         'de datos con conexión cifrada, a la que solo accede el equipo investigador.',
     },

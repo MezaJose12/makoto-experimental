@@ -15,13 +15,26 @@ public sealed record IniciarSesionRequest(
 // («Voz 1», «Voz 2»…): la respuesta nunca revela género, frecuencia ni nombre del archivo.
 public sealed record PistaResponse(int Indice, string Etiqueta, string AudioUrl);
 
+// D-17: PerfilCompleto (el perfil anónimo se llena antes de la primera voz) y la voz que lleva el control de atención
 public sealed record IniciarSesionResponse(
-    Guid SesionId, EstadoSesion Estado, IReadOnlyList<PistaResponse> Pistas, int PistasEscuchadas);
+    Guid SesionId, EstadoSesion Estado, IReadOnlyList<PistaResponse> Pistas, int PistasEscuchadas,
+    bool PerfilCompleto, int PistaControlAtencion);
 
 /// <summary>GET /api/sesiones/{id} · para retomar si el estudiante recarga la página.</summary>
 // T2-08: PistasEvaluadas reemplaza a «Evaluada» (ahora hay una evaluación por voz)
 public sealed record EstadoSesionResponse(
-    Guid SesionId, EstadoSesion Estado, IReadOnlyList<PistaResponse> Pistas, int PistasEscuchadas, int PistasEvaluadas);
+    Guid SesionId, EstadoSesion Estado, IReadOnlyList<PistaResponse> Pistas, int PistasEscuchadas, int PistasEvaluadas,
+    bool PerfilCompleto, int PistaControlAtencion);
+
+/// <summary>POST /api/sesiones/{id}/perfil · D-17: perfil anónimo al inicio (sin nombre, correo ni cédula).</summary>
+public sealed record PerfilRequest(
+    [Range(18, 99, ErrorMessage = "La edad debe estar entre 18 y 99 años.")] short Edad,
+    [Required, RegularExpression("^(Femenino|Masculino|PrefieroNoDecir)$")] string Sexo,
+    [StringLength(80)] string? Carrera,
+    [Range(1, 12)] short? Semestre,
+    [Range(1, 5)] short ExperienciaVoz,
+    // PSS-4: un valor 0–4 por ítem del catálogo (instrumento PSS4)
+    [Required, MinLength(1), MaxLength(10)] IReadOnlyList<RespuestaRequest> Pss);
 
 /// <summary>POST /api/sesiones/{id}/eventos · telemetría del reproductor (T2-10).</summary>
 public sealed record EventoRequest(
@@ -52,13 +65,12 @@ public sealed record RespuestaRequest(int ItemId, short Valor);
 
 public sealed record EvaluacionPistaResponse(int PistasEvaluadas, int TotalPistas);
 
-/// <summary>POST /api/sesiones/{id}/finalizar · comparación final (P5) y datos anónimos.</summary>
+/// <summary>POST /api/sesiones/{id}/finalizar · comparación final (P5). D-17: los datos del participante ya
+/// se enviaron al inicio (/perfil); aquí van el ranking, la pregunta abierta y las observaciones.</summary>
 public sealed record FinalizarRequest(
     // Índices de pista (1..n) ordenados de la voz que más empatía transmitió a la que menos
     [Required, MinLength(1), MaxLength(50)] IReadOnlyList<int> Ranking,
-    [Range(18, 99)] short Edad,
-    [Required, RegularExpression("^(Femenino|Masculino|Otro|PrefieroNoDecir)$")] string Genero,
-    [Range(1, 5)] short ExperienciaVoz,
+    [StringLength(1000)] string? PreguntaAbierta,
     [StringLength(2000)] string? Observaciones);
 
 /// <summary>Código anónimo que se muestra al participante en la pantalla de agradecimiento (P6).</summary>

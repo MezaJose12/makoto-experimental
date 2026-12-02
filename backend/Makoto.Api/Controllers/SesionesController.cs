@@ -51,8 +51,9 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
         {
             var sesion = await asignador.IniciarAsync(request.ConsentimientoVersion, ct);
             // T2-07: la respuesta no revela las condiciones; cada audio se pide por su posición
-            var respuesta = new IniciarSesionResponse(sesion.Id, sesion.Estado,
-                Pistas(sesion.Id, sesion.OrdenCondiciones.Length), sesion.PistasEscuchadas);
+            var total = sesion.OrdenCondiciones.Length;
+            var respuesta = new IniciarSesionResponse(sesion.Id, sesion.Estado, Pistas(sesion.Id, total), sesion.PistasEscuchadas,
+                PerfilCompleto: false, PistaControlAtencion: CatalogoInstrumentos.PistaControlAtencion(total));
             return CreatedAtAction(nameof(Obtener), new { id = sesion.Id }, respuesta);
         }
         catch (EstimulosNoDisponiblesException ex)
@@ -71,12 +72,15 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
         var sesion = await db.Sesiones.AsNoTracking()
             .Where(s => s.Id == id)
             // T2-08: cuántas voces evaluó (para retomar en la evaluación pendiente o en la comparación final)
-            .Select(s => new { s.Id, s.Estado, Total = s.OrdenCondiciones.Length, s.PistasEscuchadas, Evaluadas = s.Evaluaciones.Count })
+            // D-17: y si ya completó el perfil anónimo del inicio
+            .Select(s => new { s.Id, s.Estado, Total = s.OrdenCondiciones.Length, s.PistasEscuchadas, Evaluadas = s.Evaluaciones.Count,
+                               Perfil = s.DatosParticipante != null })
             .SingleOrDefaultAsync(ct);
 
         return sesion is null
             ? NotFound()
-            : new EstadoSesionResponse(sesion.Id, sesion.Estado, Pistas(sesion.Id, sesion.Total), sesion.PistasEscuchadas, sesion.Evaluadas);
+            : new EstadoSesionResponse(sesion.Id, sesion.Estado, Pistas(sesion.Id, sesion.Total), sesion.PistasEscuchadas, sesion.Evaluadas,
+                sesion.Perfil, CatalogoInstrumentos.PistaControlAtencion(sesion.Total));
     }
 
     /// <summary>Entrega el audio de la pista <paramref name="indice"/> (1, 2, …) de esta sesión.</summary>
@@ -92,13 +96,17 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
         // de ESTA sesión; el participante nunca ve qué condición es.
         var sesion = await db.Sesiones.AsNoTracking()
             .Where(s => s.Id == id)
-            .Select(s => new { s.Estado, s.OrdenCondiciones, s.PistasEscuchadas, Evaluadas = s.Evaluaciones.Count })
+            .Select(s => new { s.Estado, s.OrdenCondiciones, s.PistasEscuchadas, Evaluadas = s.Evaluaciones.Count,
+                               Perfil = s.DatosParticipante != null })
             .SingleOrDefaultAsync(ct);
 
         if (sesion is null || indice < 1 || indice > sesion.OrdenCondiciones.Length)
             return NotFound();
         if (sesion.Estado is EstadoSesion.Completada or EstadoSesion.Expirada)
             return Problem(title: "Sesión cerrada", detail: "Esta sesión ya terminó o expiró.", statusCode: StatusCodes.Status409Conflict);
+        // D-17: primero el perfil anónimo (edad, sexo, PSS-4…), después las voces
+        if (!sesion.Perfil)
+            return Problem(title: "Perfil pendiente", detail: "Complete sus datos antes de escuchar las voces.", statusCode: StatusCodes.Status409Conflict);
         // T2-07: reproducción en orden estricto: no se puede saltar a una voz posterior
         if (indice > sesion.PistasEscuchadas + 1)
             return Problem(title: "Pista bloqueada", detail: "Termine de escuchar la voz anterior.", statusCode: StatusCodes.Status409Conflict);
@@ -142,6 +150,9 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
             return Problem(title: "Sesión cerrada", detail: "Esta sesión ya terminó o expiró.", statusCode: StatusCodes.Status409Conflict);
         if (indice > sesion.PistasEscuchadas + 1)
             return Problem(title: "Pista bloqueada", detail: "Termine de escuchar la voz anterior.", statusCode: StatusCodes.Status409Conflict);
+        // D-17: sin perfil no se escucha ninguna voz
+        if (!await db.DatosParticipantes.AnyAsync(d => d.SesionId == id, ct))
+            return Problem(title: "Perfil pendiente", detail: "Complete sus datos antes de escuchar las voces.", statusCode: StatusCodes.Status409Conflict);
         // T2-08: no se puede terminar una voz si la anterior no se evaluó
         if (indice > await db.Evaluaciones.CountAsync(e => e.SesionId == id, ct) + 1)
             return Problem(title: "Pista bloqueada", detail: "Evalúe la voz anterior antes de escuchar la siguiente.", statusCode: StatusCodes.Status409Conflict);
@@ -227,6 +238,66 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
         return StatusCode(StatusCodes.Status201Created);
     }
 
+    // ── D-17 · Perfil anónimo al inicio ──
+
+    /// <summary>
+    /// Guarda el perfil anónimo (edad, sexo, carrera, semestre, experiencia con asistentes de voz y PSS-4)
+    /// antes de la primera voz. Una sola vez por sesión; sin nombre, correo ni cédula.
+    /// </summary>
+    [HttpPost("{id:guid}/perfil")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Perfil(Guid id, PerfilRequest request, CancellationToken ct)
+    {
+        var sesion = await db.Sesiones.SingleOrDefaultAsync(s => s.Id == id, ct);
+        if (sesion is null)
+            return NotFound();
+        if (sesion.Estado is EstadoSesion.Completada or EstadoSesion.Expirada)
+            return Problem(title: "Sesión cerrada", detail: "Esta sesión ya terminó o expiró.", statusCode: StatusCodes.Status409Conflict);
+        if (await db.DatosParticipantes.AnyAsync(d => d.SesionId == id, ct))
+            return Problem(title: "Perfil ya enviado", detail: "Sus datos ya se guardaron.", statusCode: StatusCodes.Status409Conflict);
+
+        // PSS-4: exactamente un valor 0–4 por cada ítem activo del instrumento
+        var pss = await db.InstrumentoItems.AsNoTracking()
+            .Where(i => i.Activo && i.Instrumento == CatalogoInstrumentos.Pss4)
+            .OrderBy(i => i.Orden)
+            .Select(i => new { i.Id, i.EscalaMin, i.EscalaMax, i.Invertido })
+            .ToListAsync(ct);
+        var valores = request.Pss.GroupBy(r => r.ItemId).ToDictionary(g => g.Key, g => g.First().Valor);
+        if (request.Pss.Count != pss.Count || !pss.All(i => valores.ContainsKey(i.Id)))
+            return Problem(title: "Respuestas incompletas", detail: $"Responda las {pss.Count} preguntas sobre el último mes.",
+                statusCode: StatusCodes.Status400BadRequest);
+        if (pss.Any(i => valores[i.Id] < i.EscalaMin || valores[i.Id] > i.EscalaMax))
+            return Problem(title: "Valor fuera de escala", detail: "Cada pregunta admite de 0 (Nunca) a 4 (Muy a menudo).",
+                statusCode: StatusCodes.Status400BadRequest);
+
+        var respuestas = pss.Select(i => valores[i.Id]).ToArray();
+        var total = pss.Sum(i => i.Invertido ? i.EscalaMax + i.EscalaMin - valores[i.Id] : valores[i.Id]);
+        db.DatosParticipantes.Add(new DatosParticipante
+        {
+            SesionId = id,
+            Edad = request.Edad,
+            Genero = request.Sexo,
+            Carrera = string.IsNullOrWhiteSpace(request.Carrera) ? null : request.Carrera.Trim(),
+            Semestre = request.Semestre,
+            ExperienciaVoz = request.ExperienciaVoz,
+            Pss = respuestas,
+            PssTotal = (short)total,
+            PerfilUtc = DateTime.UtcNow,
+        });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            return Problem(title: "Perfil ya enviado", detail: "Sus datos ya se guardaron.", statusCode: StatusCodes.Status409Conflict);
+        }
+        return StatusCode(StatusCodes.Status201Created);
+    }
+
     // ── T2-08 · Test (PETS · Calidez) ──
 
     /// <summary>Ítems activos del Test (PETS y Calidez). La PWA baraja el orden de PETS en cada voz.</summary>
@@ -262,8 +333,13 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
             return Problem(title: "Fuera de orden", detail: "Evalúe las voces en el orden en que las escuchó.", statusCode: StatusCodes.Status409Conflict);
 
         // T2-08: exactamente un valor por cada ítem activo, dentro de su escala (PETS 0–100, Calidez 1–7)
-        var items = await db.InstrumentoItems.AsNoTracking().Where(i => i.Activo)
-            .ToDictionaryAsync(i => i.Id, i => new { i.EscalaMin, i.EscalaMax }, ct);
+        // D-17: los del cuestionario por voz (PETS, Calidez, Intención) y, solo en la voz del medio, el control de atención.
+        //       El PSS-4 no va aquí: se responde una vez en el perfil.
+        var conControl = indice == CatalogoInstrumentos.PistaControlAtencion(sesion.OrdenCondiciones.Length);
+        var items = (await db.InstrumentoItems.AsNoTracking().Where(i => i.Activo)
+                .Select(i => new { i.Id, i.Instrumento, i.EscalaMin, i.EscalaMax }).ToListAsync(ct))
+            .Where(i => CatalogoInstrumentos.PorVoz.Contains(i.Instrumento) || (conControl && i.Instrumento == CatalogoInstrumentos.Control))
+            .ToDictionary(i => i.Id, i => new { i.EscalaMin, i.EscalaMax });
         var ids = request.Respuestas.Select(r => r.ItemId).ToList();
         if (ids.Count != ids.Distinct().Count() || !ids.ToHashSet().SetEquals(items.Keys))
             return Problem(title: "Respuestas incompletas", detail: $"Responda los {items.Count} ítems del cuestionario, una vez cada uno.",
@@ -307,7 +383,7 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
         return StatusCode(StatusCodes.Status201Created, new EvaluacionPistaResponse(indice, sesion.OrdenCondiciones.Length));
     }
 
-    /// <summary>Comparación final y datos anónimos: cierra la sesión y devuelve el código del participante.</summary>
+    /// <summary>Comparación final, pregunta abierta y observaciones: cierra la sesión y devuelve el código del participante.</summary>
     [HttpPost("{id:guid}/finalizar")]
     [ProducesResponseType<FinalizarResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -329,14 +405,12 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
             return Problem(title: "Ranking inválido", detail: $"Ordene las {total} voces, cada una una sola vez.",
                 statusCode: StatusCodes.Status400BadRequest);
 
-        db.DatosParticipantes.Add(new DatosParticipante
-        {
-            SesionId = id,
-            Edad = request.Edad,
-            Genero = request.Genero,
-            ExperienciaVoz = request.ExperienciaVoz,
-            Observaciones = string.IsNullOrWhiteSpace(request.Observaciones) ? null : request.Observaciones.Trim(),
-        });
+        // D-17: el perfil se llenó al inicio; aquí se agregan la pregunta abierta y las observaciones
+        var perfil = await db.DatosParticipantes.SingleOrDefaultAsync(d => d.SesionId == id, ct);
+        if (perfil is null)
+            return Problem(title: "Perfil pendiente", detail: "Faltan sus datos del inicio.", statusCode: StatusCodes.Status409Conflict);
+        perfil.PreguntaAbierta = string.IsNullOrWhiteSpace(request.PreguntaAbierta) ? null : request.PreguntaAbierta.Trim();
+        perfil.Observaciones = string.IsNullOrWhiteSpace(request.Observaciones) ? null : request.Observaciones.Trim();
         // T2-08: el ranking se guarda con los ids de las voces (no con posiciones), listo para el análisis
         sesion.RankingCondiciones = request.Ranking.Select(k => sesion.OrdenCondiciones[k - 1]).ToArray();
         sesion.Estado = EstadoSesion.Completada;
