@@ -6,7 +6,7 @@ import { admin } from '../../services/api.js'
 // T2-20: llega con la sesión iniciada (PanelAdmin); el token va en Authorization: Bearer.
 // Se rehace con las 4 tarjetas del Figma (A1) en T2-12.
 export default function DashboardView() {
-  const { token, salir } = useOutletContext()
+  const { token, rol, salir } = useOutletContext()
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState('')
 
@@ -27,7 +27,7 @@ export default function DashboardView() {
       <h1>Dashboard</h1>
       {error && <p role="alert" className="error">{error}</p>}
       {/* D-15: acceso a la pantalla A5 (Voice Studio en Colab) */}
-      <p><Link to="/admin/voz-desde-audio">Voz a partir de un audio (Voice Studio) →</Link></p>
+      {rol === 'Admin' && <p><Link to="/admin/voz-desde-audio">Voz a partir de un audio (Voice Studio) →</Link></p>}
       {!datos && !error && <p className="nota">Cargando cuotas…</p>}
       {datos && (
         <table>

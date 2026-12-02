@@ -60,6 +60,17 @@ const conClave = (token) => ({ headers: autorizacion(token) })
 export const auth = {
   login: (usuario, contrasena) => request('/api/auth/login', { method: 'POST', body: { usuario, contrasena } }),
   sesion: (token) => request('/api/auth/sesion', conClave(token)),
+  // T2-20 (Identity): cerrar sesión revoca el token en el servidor; cambiar la contraseña devuelve uno nuevo
+  logout: (token) => request('/api/auth/logout', { method: 'POST', ...conClave(token) }),
+  cambiarContrasena: (token, actual, nueva) =>
+    request('/api/auth/contrasena', { method: 'POST', body: { actual, nueva }, ...conClave(token) }),
+}
+// T2-20: cuentas del panel y registro de accesos (solo rol Admin)
+export const cuentas = {
+  usuarios: (token) => request('/api/admin/usuarios', conClave(token)),
+  crear: (token, datos) => request('/api/admin/usuarios', { method: 'POST', body: datos, ...conClave(token) }),
+  eliminar: (token, id) => request(`/api/admin/usuarios/${id}`, { method: 'DELETE', ...conClave(token) }),
+  accesos: (token, limite = 100) => request(`/api/admin/accesos?limite=${limite}`, conClave(token)),
 }
 export const admin = {
   condiciones: (clave) => request('/api/admin/condiciones', conClave(clave)),

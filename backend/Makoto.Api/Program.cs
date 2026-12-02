@@ -3,10 +3,12 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Makoto.Api.Data;
 using Makoto.Api.Health;
+using Makoto.Api.Models;
 using Makoto.Api.Security;
 using Makoto.Api.Services;
 using Makoto.Api.Services.VoiceStudio;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -38,6 +40,28 @@ builder.Services.AddScoped<AsignadorCondiciones>();
 
 // T2-20: JWT del administrador (clave en Jwt:Clave, ≥ 32 caracteres; Render la genera)
 builder.Services.AddSingleton(TokenAdmin.DesdeConfiguracion(builder.Configuration));
+
+// T2-20: ASP.NET Core Identity (solo núcleo, sin páginas Razor ni cookies): usuarios y roles del panel,
+// hash PBKDF2-HMAC-SHA512, bloqueo tras 5 fallos y sello de seguridad para revocar sesiones.
+// La PWA sigue usando su propia pantalla A0 y el JWT; no hay registro público de cuentas.
+builder.Services.AddIdentityCore<UsuarioAdmin>(o =>
+    {
+        o.User.AllowedUserNameCharacters = "abcdefghijklmnopqrstuvwxyz0123456789._-";
+        o.User.RequireUniqueEmail = false;
+        o.Password.RequiredLength = 12;              // largo antes que símbolos (NIST 800-63B)
+        o.Password.RequireDigit = false;
+        o.Password.RequireLowercase = false;
+        o.Password.RequireUppercase = false;
+        o.Password.RequireNonAlphanumeric = false;
+        o.Lockout.AllowedForNewUsers = true;
+        o.Lockout.MaxFailedAccessAttempts = builder.Configuration.GetValue("Seguridad:LoginIntentosMaximos", 5);
+        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromSeconds(builder.Configuration.GetValue("Seguridad:LoginBloqueoSegundos", 60));
+    })
+    .AddRoles<IdentityRole>()
+    .AddErrorDescriber<IdentityErroresEs>()
+    .AddEntityFrameworkStores<MakotoDbContext>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<RegistroAccesos>();
 
 // D-15: Voice Studio (Modulo_Extraccion en Colab o en una PC). Makoto le reenvía las solicitudes del panel
 // con VoiceStudio:ApiKey; la URL del túnel se guarda desde el panel (tabla «ajustes»).
@@ -105,7 +129,7 @@ if (app.Configuration.GetValue("Database:AplicarMigraciones", true))
     await db.Database.MigrateAsync();
     await SincronizadorCertificacion.SincronizarAsync(db, rutaAudios, app.Logger);
     // T2-20: crea (o restablece) la cuenta del panel con Admin:ContrasenaInicial
-    await SembradorAdministrador.SembrarAsync(db, app.Configuration, app.Logger);
+    await SembradorAdministrador.SembrarAsync(scope.ServiceProvider, app.Configuration, app.Logger);
 }
 
 if (app.Environment.IsDevelopment())

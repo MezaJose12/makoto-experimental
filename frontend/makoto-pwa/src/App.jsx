@@ -4,6 +4,7 @@ import TestView from './modules/test/TestView.jsx'
 import DashboardView from './modules/dashboard/DashboardView.jsx'
 import VozDesdeAudioView from './modules/dashboard/VozDesdeAudioView.jsx'
 import PanelAdmin from './modules/dashboard/PanelAdmin.jsx'
+import CuentaView from './modules/dashboard/CuentaView.jsx'
 
 export default function App() {
   return (
@@ -22,6 +23,8 @@ export default function App() {
             <Route index element={<DashboardView />} />
             {/* D-15: pantalla A5 · Voice Studio en Colab a través de Makoto */}
             <Route path="voz-desde-audio" element={<VozDesdeAudioView />} />
+            {/* T2-20 (Identity): contraseña, usuarios y registro de accesos */}
+            <Route path="cuenta" element={<CuentaView />} />
           </Route>
           <Route path="*" element={<p>Página no encontrada.</p>} />
         </Routes>

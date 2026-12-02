@@ -22,6 +22,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("Database__AplicarMigraciones", "false");
         // T2-20: el panel usa JWT; las pruebas firman sus tokens con esta misma clave
         Environment.SetEnvironmentVariable("Jwt__Clave", ClaveJwt);
+        // T2-20 (Identity): sin base de datos no se puede comparar el sello de seguridad del token
+        Environment.SetEnvironmentVariable("Seguridad__VerificarSelloSesion", "false");
         // T2-05: con un código de estudio configurado, iniciar sesión sin él debe rechazarse
         Environment.SetEnvironmentVariable("Estudio__CodigoAcceso", CodigoEstudio);
     }
@@ -31,8 +33,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public const string ClaveJwt = "clave-jwt-de-prueba-con-mas-de-32-caracteres";
 
     /// <summary>T2-20: token válido de administrador (firmado con la clave de las pruebas).</summary>
-    public static string TokenAdmin() =>
-        new Makoto.Api.Security.TokenAdmin(ClaveJwt, TimeSpan.FromMinutes(5)).Emitir(1, "admin", "Admin").Token;
+    public static string TokenAdmin(string rol = "Admin") =>
+        new Makoto.Api.Security.TokenAdmin(ClaveJwt, TimeSpan.FromMinutes(5)).Emitir("1", "admin", rol, "sello").Token;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Production");
 }
@@ -262,5 +264,34 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var response = await factory.CreateClient().GetAsync("/health");
 
         Assert.Contains("media-src 'self' blob:", response.Headers.GetValues("Content-Security-Policy").Single());
+    }
+
+    // T2-20 (Identity): el rol Investigador es de solo lectura; Voice Studio y las cuentas son solo de Admin
+    [Theory]
+    [InlineData("GET", "/api/admin/voice-studio/estado")]
+    [InlineData("GET", "/api/admin/usuarios")]
+    [InlineData("GET", "/api/admin/accesos")]
+    public async Task Investigador_EnRutasDeAdmin_Responde403(string metodo, string ruta)
+    {
+        var request = new HttpRequestMessage(new HttpMethod(metodo), ruta);
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ApiFactory.TokenAdmin("Investigador"));
+
+        var response = await factory.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CrearUsuario_ConContrasenaCorta_Responde400()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/admin/usuarios")
+        {
+            Content = JsonContent.Create(new { usuario = "tutor", contrasena = "corta", rol = "Investigador" })
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ApiFactory.TokenAdmin());
+
+        var response = await factory.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 }

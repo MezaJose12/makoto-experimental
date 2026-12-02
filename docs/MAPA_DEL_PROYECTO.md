@@ -64,7 +64,8 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | --- | --- | --- |
 | `SesionesController.cs` | Endpoints públicos:<br>· `POST /api/sesiones` (consentimiento → orden de voces);<br>· `GET /{id}` (para retomar);<br>· `GET /{id}/pistas/{k}/audio` (MP3 de la posición k, bloqueado hasta terminar la anterior);<br>· `POST /{id}/pistas/{k}/fin` (desbloquea la siguiente y renueva la reserva).<br>· `POST /{id}/eventos` (telemetría con validación y tope de 1000 por sesión);<br>· en `/fin` registra `PistaVerificada` (tiempo real con el reloj del servidor contra la duración certificada).<br>· T2-08: `GET /instrumento`, `POST /{id}/pistas/{k}/evaluacion` (una vez por voz, en orden, completa) y `POST /{id}/finalizar` (ranking y datos; cierra la sesión). Audio y fin exigen la evaluación de la voz anterior | T2-05, T2-07, T2-08, T2-10 ✅ |
 | `AdminController.cs` | `GET /api/admin/condiciones`, `GET /api/admin/cuotas` (por voz escuchada primero) y `GET /api/admin/telemetria` (resumen por sesión y línea de tiempo, T2-10), con sesión JWT de administrador (T2-20) y el límite de 30 solicitudes por minuto | T2-02, T2-18, T2-20 ✅ |
-| `AuthController.cs` | `POST /api/auth/login` (JWT de 2 h; bloqueo de 1 min tras 5 fallos; 10 intentos/min por IP; mismo mensaje si el usuario no existe) y `GET /api/auth/sesion` | T2-20 ✅ |
+| `AuthController.cs` | Login con Identity (`UserManager`): JWT de 2 h, bloqueo de 1 min tras 5 fallos, 10 intentos/min por IP, mismo mensaje si el usuario no existe. `sesion`, `logout` (revoca) y `contrasena`. Todo queda en `accesos_admin` | T2-20 ✅ |
+| `UsuariosController.cs` | Solo Admin: listar, crear (Admin o Investigador) y eliminar cuentas; `GET /api/admin/accesos` | T2-20 ✅ |
 | `VoiceStudioController.cs` | `/api/admin/voice-studio/*`: puente entre el panel y Voice Studio (Colab). Guarda y prueba la URL del túnel, lista, sube (≤ 100 MB, con tramo), escucha y borra voces, sintetiza, avance de trabajos, WAV y metadatos. Reenvía con `VoiceStudio:ApiKey` (solo en el servidor); traduce el 401 de Colab a 502 y la caída a 503. Límite propio de 120/min | D-15 ✅ |
 
 ### `Data/` · acceso a datos (EF Core)
@@ -101,7 +102,8 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `InstrumentoItem.cs` | `instrumento_items` | Ítems de PETS y Calidez (sembrados) | T2-08 ✅ |
 | `RespuestaItem.cs` | `respuestas_item` | Respuesta a cada ítem (validada contra la escala del ítem) | T2-08 ✅ |
 | `EventoTelemetria.cs` | `eventos_telemetria` | Evento del reproductor o del servidor: tipo, pista, posición, latencia, reloj del servidor y del navegador, `valida` (en `PistaVerificada`) y detalles en jsonb | T2-10 ✅ |
-| `Administrador.cs` | `administradores` | Usuario del panel | ⏳ T2-20 |
+| `UsuarioAdmin.cs` | `identity_usuarios` (+ `identity_roles`, `identity_usuarios_roles`…) | Usuario del panel de ASP.NET Core Identity (reemplaza `Administrador`) | T2-20 ✅ (migración `IdentityPanel`) |
+| `AccesoAdmin.cs` | `accesos_admin` | Registro de accesos al panel | T2-20 ✅ |
 | `Ajuste.cs` | `ajustes` | Clave/valor editable desde el panel sin desplegar (hoy: `voice_studio.url`). Nunca secretos | D-15 ✅ (migración `AjustesVoiceStudio`) |
 | `Enums.cs` | — | `GeneroVocal`, `NivelFrecuencia`, `EstadoSesion` y `TipoEvento` (14 eventos, máx. 20 caracteres) | T2-02, T2-10 ✅ |
 
@@ -115,9 +117,11 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `Services/AsignadorCondiciones.cs` | Dentro de una transacción con `pg_advisory_xact_lock`: expira las reservas vencidas, toma las voces certificadas, elige la fila del cuadrado latino menos usada (empate al azar) y crea la sesión con el código `MK-XXXXXXXX`. También valida el código del estudio | T2-05, T2-07 ✅ |
 | `Services/CuadradoLatino.cs` | Órdenes de Williams: cada voz por igual en cada posición y cada par A→B por igual | T2-07 ✅ |
 | `Security/TokenAdmin.cs` | Emite y valida el JWT HS256 (RFC 7519) sin paquetes externos: algoritmo exacto, firma en tiempo constante, emisor, audiencia, rol y vencimiento | T2-20 ✅ |
-| `Security/Contrasenas.cs` | Hash PBKDF2-SHA256 con sal (100 000 iteraciones) y verificación en tiempo constante | T2-20 ✅ |
-| `Security/AdminAutenticadoAttribute.cs` | `[AdminAutenticado]`: exige `Authorization: Bearer` válido; si no, `401` con `WWW-Authenticate: Bearer` | T2-20 ✅ |
-| `Services/SembradorAdministrador.cs` | Al arrancar crea `admin` con `Admin:ContrasenaInicial` (o la restablece con `Admin:RestablecerContrasena`) | T2-20 ✅ |
+| `Security/IdentityErroresEs.cs` | Mensajes de Identity en español | T2-20 ✅ |
+| `Services/RegistroAccesos.cs` | Escribe la auditoría del panel (`accesos_admin`) | T2-20 ✅ |
+| `Data/Configurations/IdentityConfiguration.cs` | Nombres `identity_*` en snake_case para las tablas de Identity | T2-20 ✅ |
+| `Security/AdminAutenticadoAttribute.cs` | `[AdminAutenticado(Roles = …)]`: JWT válido, sello de seguridad vigente (revocación) y rol permitido; si no, `401` o `403` | T2-20 ✅ |
+| `Services/SembradorAdministrador.cs` | Al arrancar crea los roles y, si no hay usuarios, `admin` con `Admin:ContrasenaInicial` (o la restablece con `Admin:RestablecerContrasena`) | T2-20 ✅ |
 | `Health/HealthChecks.cs` | `/health` sin base de datos (para que Neon se duerma) y `/health/ready` con PostgreSQL y audios | T2-01 ✅ |
 
 ## `backend/Makoto.Tests` · xUnit (no necesitan PostgreSQL)
@@ -159,6 +163,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `src/modules/test/TestView.jsx` | Marcador de posición de la ruta `/test` (el Test vive ahora dentro del flujo del Experimento) | 🧊 |
 | `src/modules/dashboard/PanelAdmin.jsx` | Envuelve las rutas `/admin`: sin sesión muestra A0; con sesión, la vista y la barra «Sesión · Cerrar sesión». Pasa `{token, salir}` con `useOutletContext` | T2-20 ✅ |
 | `src/modules/dashboard/AccesoAdmin.jsx` | A0 «Acceso del administrador»: usuario y contraseña | T2-20 ✅ |
+| `src/modules/dashboard/CuentaView.jsx` | *Cuenta y accesos* (`/admin/cuenta`): cambiar contraseña; con rol Admin, usuarios y registro de accesos | T2-20 ✅ |
 | `src/modules/dashboard/sesionAdmin.js` | Guarda el JWT y su vencimiento solo en la pestaña (`sessionStorage`) | T2-20 ✅ |
 | `src/modules/dashboard/DashboardView.jsx` | Panel actual: tablas de cuotas y condiciones (se cargan al entrar) y enlace a A5. Se rehace con las 4 tarjetas del Figma | 🟡 T2-12, D-16 |
 | `src/modules/dashboard/VozDesdeAudioView.jsx` | A5 «Voz a partir de un audio» (`/admin/voz-desde-audio`): conexión con Colab, subir audio o video con forma de onda y tramo, avance de subida y de proceso, voces (escuchar, borrar), generar guion con semilla y velocidad, WAV y JSON. Audios como blob (CSP `media-src blob:`) | D-15 ✅ |

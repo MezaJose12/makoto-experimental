@@ -13,6 +13,8 @@
          y la CI podrían descargar versiones distintas, y la 10.0.1 de Design arrastra dependencias con avisos. -->
     <!-- Proveedor de PostgreSQL para EF Core -->
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <!-- T2-20: ASP.NET Core Identity con EF Core (usuarios, roles y bloqueo del panel). Misma versión que el framework -->
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
     <!-- Herramientas de migraciones (dotnet ef): solo en desarrollo, no se publican -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
       <PrivateAssets>all</PrivateAssets>

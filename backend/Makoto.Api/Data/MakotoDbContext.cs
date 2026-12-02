@@ -1,5 +1,7 @@
 using System.Text;
+using Makoto.Api.Data.Configurations;
 using Makoto.Api.Models;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Makoto.Api.Data;
@@ -7,8 +9,9 @@ namespace Makoto.Api.Data;
 /// <summary>
 /// Contexto de EF Core: la única puerta entre el back-end y PostgreSQL.
 /// Tablas y columnas en snake_case para poder consultarlas en SQL sin comillas.
+/// T2-20: hereda de IdentityDbContext (usuarios y roles del panel con ASP.NET Core Identity).
 /// </summary>
-public class MakotoDbContext(DbContextOptions<MakotoDbContext> options) : DbContext(options)
+public class MakotoDbContext(DbContextOptions<MakotoDbContext> options) : IdentityDbContext<UsuarioAdmin>(options)
 {
     public DbSet<CondicionVocal> Condiciones => Set<CondicionVocal>();
     public DbSet<SesionExperimental> Sesiones => Set<SesionExperimental>();
@@ -17,7 +20,8 @@ public class MakotoDbContext(DbContextOptions<MakotoDbContext> options) : DbCont
     public DbSet<Evaluacion> Evaluaciones => Set<Evaluacion>();
     public DbSet<InstrumentoItem> InstrumentoItems => Set<InstrumentoItem>();
     public DbSet<RespuestaItem> Respuestas => Set<RespuestaItem>();
-    public DbSet<Administrador> Administradores => Set<Administrador>();
+    // T2-20: los usuarios del panel están en Users/Roles de Identity (antes «administradores»)
+    public DbSet<AccesoAdmin> Accesos => Set<AccesoAdmin>();
     // D-15: ajustes editables desde el panel (URL de Voice Studio)
     public DbSet<Ajuste> Ajustes => Set<Ajuste>();
 
@@ -32,6 +36,8 @@ public class MakotoDbContext(DbContextOptions<MakotoDbContext> options) : DbCont
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);           // T2-20: tablas de Identity
+        IdentityConfiguration.Aplicar(modelBuilder);  // T2-20: con nombres identity_* en snake_case
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(MakotoDbContext).Assembly);
 
         foreach (var entidad in modelBuilder.Model.GetEntityTypes())

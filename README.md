@@ -277,24 +277,48 @@ git log -p --all | Select-String -Pattern "npg_|neon\.tech|ClaveTemporal=|Contra
 
 Solo deben aparecer valores de ejemplo (`cambie_esta_clave…`) o vacíos.
 
-## Login del administrador (T2-20 · Figma A0)
+## Login del panel con ASP.NET Core Identity (T2-20 · Figma A0)
 
-El panel (`/admin`, incluida la pantalla A5) exige iniciar sesión con usuario y contraseña. Reemplaza a la clave temporal `X-Admin-Key`, que ya no se acepta.
+El panel (`/admin`, incluida la pantalla A5) exige iniciar sesión. Se usa **ASP.NET Core Identity solo núcleo** (`AddIdentityCore`), sin las páginas Razor de *Areas/Identity* ni cookies: la PWA conserva su pantalla A0 y recibe un **JWT**, como pide T2-20.
 
-- **JWT HS256** (RFC 7519) firmado con `Jwt__Clave`, válido 2 horas. Lleva emisor, audiencia, rol `Admin` y vencimiento. Se valida con comparación de tiempo constante y se rechazan `alg: none` y otros algoritmos. Lo emite y valida `Security/TokenAdmin.cs`, sin paquetes externos.
-- **Contraseña:** solo se guarda su hash PBKDF2-SHA256 (sal aleatoria, 100 000 iteraciones) en `administradores.password_hash`.
-- **Bloqueo:** tras 5 intentos fallidos la cuenta se bloquea 1 minuto (`423`). Además hay un límite de 10 intentos por minuto y por IP (`429`). El mensaje no revela si el usuario existe.
-- **PWA:** el token se guarda solo en la pestaña (`sessionStorage`). Al cerrar la pestaña, o tras 2 h, se vuelve a pedir el login. Botón «Cerrar sesión».
+- **Qué hace Identity:**
+  - usuarios y roles (tablas `identity_*`);
+  - hash PBKDF2-HMAC-SHA512 (100 000 iteraciones);
+  - bloqueo de 1 min tras 5 fallos (`423`);
+  - sello de seguridad.
+- **Roles:**
+  - `Admin` hace todo: Voice Studio, usuarios, accesos y datos.
+  - `Investigador` es de solo lectura (cuotas, telemetría y CSV). Sirve para el tutor.
+- **JWT HS256** de 2 h firmado con `Jwt__Clave`, con el id del usuario, el rol y el sello de seguridad.
+- **Revocación:** cada solicitud compara el sello del token con el de la base. «Cerrar sesión», cambiar la contraseña o eliminar el usuario invalida sus tokens al instante.
+- **Registro de accesos** (`accesos_admin`): inicios de sesión, contraseñas incorrectas, bloqueos, cierres, cambios de contraseña y de usuarios, con fecha, IP y navegador. Se ve en *Cuenta y accesos*.
+- **Sin registro público de cuentas:** solo un `Admin` crea usuarios (pantalla *Cuenta y accesos*).
+- **Participantes:** no tienen cuenta. Su perfil es anónimo (D-07, D-17).
 
 **Puesta en marcha en Render:**
-1. Environment → agregue `Admin__ContrasenaInicial` (mínimo 12 caracteres, no la comparta en capturas) y `Jwt__Clave` (pulse *Generate*, o escriba 40+ caracteres aleatorios).
-2. Puede borrar `Admin__ClaveTemporal`: ya no se usa.
-3. **Manual Deploy.** El log debe decir «Administrador «admin» creado con Admin:ContrasenaInicial».
-4. Abra `https://makoto-experimental.onrender.com/admin` → usuario `admin` y la contraseña.
+1. Environment:
+   - `Admin__ContrasenaInicial`: mínimo 12 caracteres. No la muestre en capturas.
+   - `Jwt__Clave`: pulse *Generate*, o escriba 40 o más caracteres al azar.
+   - Puede borrar `Admin__ClaveTemporal`.
+2. En su PC, genere la migración que crea las tablas de Identity y borra la tabla vieja `administradores`:
+   `dotnet ef migrations add IdentityPanel --project backend/Makoto.Api`
+3. Haga `verificar.ps1 -SinDocker`, commit, push y **Manual Deploy**. El log debe decir «Administrador «admin» creado con Admin:ContrasenaInicial».
+4. Abra `https://makoto-experimental.onrender.com/admin` y entre con el usuario `admin` y la contraseña.
+5. En *Cuenta y accesos* puede cambiar la contraseña y crear, por ejemplo, el usuario `tutor` con rol Investigador.
 
-**¿Olvidó la contraseña o quiere cambiarla?** Ponga la nueva en `Admin__ContrasenaInicial`, agregue `Admin__RestablecerContrasena=true`, despliegue, entre, y vuelva a ponerla en `false` (o bórrela) y despliegue otra vez.
+**¿Olvidó la contraseña?**
+1. Ponga la nueva en `Admin__ContrasenaInicial` y agregue `Admin__RestablecerContrasena=true`.
+2. Despliegue y entre.
+3. Vuelva a ponerla en `false` (o bórrela) y despliegue otra vez.
 
-No requiere migración: la tabla `administradores` existe desde la migración inicial.
+| Endpoint | Rol | Hace |
+| --- | --- | --- |
+| `POST /api/auth/login` | — | `{usuario, contrasena}` → `{token, expiraUtc, usuario, rol}` |
+| `GET /api/auth/sesion` | Admin, Investigador | ¿La sesión sigue vigente? |
+| `POST /api/auth/logout` | Admin, Investigador | Revoca todos los tokens del usuario |
+| `POST /api/auth/contrasena` | Admin, Investigador | `{actual, nueva}` → token nuevo; cierra las demás sesiones |
+| `GET / POST /api/admin/usuarios` · `DELETE /api/admin/usuarios/{id}` | Admin | Cuentas del panel (`{usuario, contrasena, rol}`) |
+| `GET /api/admin/accesos?limite=100` | Admin | Registro de accesos |
 
 ## Test por voz y comparación final (T2-08)
 
@@ -586,9 +610,13 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 | `GET …/pistas/2/audio` responde `409 Pista bloqueada` | Es lo esperado: la voz 2 se desbloquea cuando la PWA avisa que la voz 1 terminó (`POST …/pistas/1/fin`). |
 | Tras actualizar a T2-07, la API falla con `column s.orden_condiciones does not exist` | Falta la migración: `dotnet ef migrations add OrdenIntraSujeto` en `backend/Makoto.Api` y volver a arrancar. |
 | Panel: «Login no configurado» (`503`) | Falta `Jwt__Clave` (mínimo 32 caracteres) en Render → Environment. Agréguela y despliegue |
-| Panel: «Usuario o contraseña incorrectos» con la contraseña correcta | La cuenta se creó con otra `Admin__ContrasenaInicial`, o no se creó (el log dice «nadie puede entrar al panel»). Use `Admin__RestablecerContrasena=true` (ver «Login del administrador») |
+| Panel: «Usuario o contraseña incorrectos» con la contraseña correcta | La cuenta se creó con otra `Admin__ContrasenaInicial`, o no se creó (el log dice «nadie puede entrar»). Use `Admin__RestablecerContrasena=true` (ver «Login del panel con ASP.NET Core Identity») |
+| Tras migrar a Identity, la contraseña de antes no sirve | La tabla `administradores` se reemplazó por `identity_usuarios`: la cuenta se vuelve a crear con `Admin__ContrasenaInicial` en el primer arranque. Si ya existía otra, use `Admin__RestablecerContrasena=true` |
+| Panel: «La sesión se cerró o la contraseña cambió» | Se cerró sesión en otro lado, se cambió la contraseña o se eliminó el usuario (Identity revocó el token). Vuelva a entrar |
+| Panel: «Sin permiso» (`403`) | La cuenta es `Investigador` (solo lectura). Voice Studio, usuarios y accesos son de `Admin` |
+| `dotnet ef migrations add IdentityPanel`: «The type or namespace name 'IdentityDbContext' could not be found» | Falta restaurar el paquete nuevo: `dotnet restore backend/Makoto.Api` y repita |
 | Panel: «Cuenta bloqueada» (`423`) | 5 intentos fallidos: espere 1 minuto. Si fue otra persona, cambie la contraseña |
-| Panel: vuelve al login solo | La sesión dura 2 h y vive en la pestaña: al cerrarla o vencer se pide de nuevo. También pasa si se cambió `Jwt__Clave` (invalida todas las sesiones) |
+| Panel: vuelve al login solo | La sesión dura 2 h y vive en la pestaña: al cerrarla o vencer se pide de nuevo. También pasa si se cambió `Jwt__Clave` (invalida todas las sesiones) o si Identity revocó el token |
 | `prueba-asignador.ps1`: «no se encuentra el parámetro ClaveAdmin» | Desde T2-20 se usa `-Contrasena <contraseña del admin>` (y `-Usuario`, por defecto `admin`) |
 | Panel de voces: «Falta VoiceStudio__ApiKey en el servidor» | Agréguela en Render → Environment (o `VOICE_STUDIO_API_KEY` en `.env`) y despliegue de nuevo |
 | Panel de voces: «Voice Studio rechazó la clave» o `502` | `VoiceStudio__ApiKey` (Render) y `API_KEY` (celda 4 de Colab) no son iguales. Corrija una y, si cambió Colab, vuelva a ejecutar la celda 5 y pegue la URL nueva |
@@ -636,11 +664,13 @@ Para la revisión con el Tutor 2, la misma verificación contra Neon: ver [docs/
 - [ ] `tools/revision/resultados.sql` devuelve una fila por voz con PETS y Calidez.
 - [ ] `dotnet test` en verde (`EvaluacionDeVoz_…`, `Finalizar_…`, `CatalogoInstrumentosTests`).
 
-## Verificación de T2-20 (login del administrador)
+## Verificación de T2-20 (login del panel con Identity)
 
 - [ ] `https://makoto-experimental.onrender.com/admin` muestra «Acceso del administrador» (A0).
 - [ ] Con la contraseña correcta entra al Dashboard; la barra dice «Sesión: admin · vence a las …».
 - [ ] Una contraseña incorrecta dice «Quedan N intentos»; a la quinta, «Cuenta bloqueada» durante 1 minuto.
 - [ ] `GET /api/admin/cuotas` sin token, con un token falso o con `X-Admin-Key` responde `401`.
-- [ ] «Cerrar sesión» vuelve al login; recargar la página mantiene la sesión mientras no venza.
-- [ ] En la base, `SELECT usuario, left(password_hash, 22) FROM administradores;` muestra `pbkdf2-sha256$100000$`, nunca la contraseña.
+- [ ] «Cerrar sesión» vuelve al login y el token anterior ya no sirve (`401`).
+- [ ] En *Cuenta y accesos*: cambiar la contraseña, crear `tutor` (Investigador) y ver los eventos en el registro de accesos.
+- [ ] Con `tutor`: ve las cuotas, no ve Voice Studio ni usuarios (`403` en sus rutas).
+- [ ] En la base, `SELECT user_name, left(password_hash, 10) FROM identity_usuarios;` muestra un hash (`AQAAAAIAAY…`), nunca la contraseña.

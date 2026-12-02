@@ -12,12 +12,16 @@ namespace Makoto.Api.Security;
 /// Se emite y valida con System.Security.Cryptography, sin paquetes externos: el formato es el estándar
 /// (cabecera.carga.firma en Base64URL) y la clave vive solo en Jwt:Clave (Render la genera).
 /// Valida: algoritmo HS256 exacto, firma en tiempo constante, emisor, audiencia, rol y vencimiento.
+/// T2-20 (Identity): lleva el id del usuario de Identity y su sello de seguridad («sst»); el filtro
+/// [AdminAutenticado] lo compara con la base, así cerrar sesión o cambiar la contraseña revoca el token.
 /// </summary>
 public sealed class TokenAdmin
 {
     public const string Emisor = "makoto";
     public const string Audiencia = "makoto-admin";
     public const int LargoMinimoClave = 32;
+    public const string ClaimSello = "sst";
+    public static readonly IReadOnlySet<string> RolesValidos = new HashSet<string> { Roles.Admin, Roles.Investigador };
     private static readonly TimeSpan Tolerancia = TimeSpan.FromSeconds(30);   // desfase de reloj aceptado
 
     private readonly byte[]? _clave;
@@ -37,14 +41,14 @@ public sealed class TokenAdmin
     /// <summary>¿Hay una clave válida (≥ 32 caracteres)? Sin ella nadie puede iniciar sesión.</summary>
     public bool Configurado => _clave is not null;
 
-    public (string Token, DateTimeOffset Expira) Emitir(int id, string usuario, string rol)
+    public (string Token, DateTimeOffset Expira) Emitir(string id, string usuario, string rol, string sello)
     {
         if (_clave is null) throw new InvalidOperationException("Jwt:Clave no está configurada.");
         var ahora = _ahora();
         var expira = ahora.Add(Validez);
         var carga = new JsonObject
         {
-            ["sub"] = id.ToString(), ["name"] = usuario, ["role"] = rol,
+            ["sub"] = id, ["name"] = usuario, ["role"] = rol, [ClaimSello] = sello,
             ["iss"] = Emisor, ["aud"] = Audiencia,
             ["iat"] = ahora.ToUnixTimeSeconds(), ["exp"] = expira.ToUnixTimeSeconds(),
             ["jti"] = Guid.NewGuid().ToString("N"),
@@ -69,7 +73,8 @@ public sealed class TokenAdmin
             using var carga = JsonDocument.Parse(DeB64(partes[1]));
             var c = carga.RootElement;
             string? Texto(string n) => c.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-            if (Texto("iss") != Emisor || Texto("aud") != Audiencia || Texto("role") != "Admin") return null;
+            var rol = Texto("role");
+            if (Texto("iss") != Emisor || Texto("aud") != Audiencia || rol is null || !RolesValidos.Contains(rol)) return null;
             if (!c.TryGetProperty("exp", out var exp) || !exp.TryGetInt64(out var segundos)) return null;
             if (DateTimeOffset.FromUnixTimeSeconds(segundos) + Tolerancia < _ahora()) return null;
 
@@ -77,7 +82,8 @@ public sealed class TokenAdmin
             [
                 new Claim(ClaimTypes.NameIdentifier, Texto("sub") ?? ""),
                 new Claim(ClaimTypes.Name, Texto("name") ?? ""),
-                new Claim(ClaimTypes.Role, "Admin"),
+                new Claim(ClaimTypes.Role, rol),
+                new Claim(ClaimSello, Texto(ClaimSello) ?? ""),
                 new Claim("exp", segundos.ToString()),
             ], authenticationType: "Bearer");
             return new ClaimsPrincipal(identidad);
@@ -98,4 +104,12 @@ public sealed class TokenAdmin
         var s = texto.Replace('-', '+').Replace('_', '/');
         return Convert.FromBase64String(s.PadRight(s.Length + (4 - s.Length % 4) % 4, '='));
     }
+}
+
+/// <summary>T2-20 · Roles del panel (Identity).</summary>
+public static class Roles
+{
+    public const string Admin = "Admin";                 // todo: voces, usuarios, accesos, datos
+    public const string Investigador = "Investigador";   // solo lectura: cuotas, telemetría y CSV (p. ej. el tutor)
+    public const string Lectura = Admin + "," + Investigador;
 }

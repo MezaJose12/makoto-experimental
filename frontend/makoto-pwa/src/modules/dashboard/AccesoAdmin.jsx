@@ -13,7 +13,7 @@ export default function AccesoAdmin({ alEntrar }) {
     setOcupado(true); setError('')
     try {
       const r = await auth.login(usuario.trim(), contrasena)
-      alEntrar({ token: r.token, expiraUtc: r.expiraUtc, usuario: r.usuario })
+      alEntrar({ token: r.token, expiraUtc: r.expiraUtc, usuario: r.usuario, rol: r.rol })
     } catch (err) {
       setContrasena('')
       setError(err.status === 429 ? 'Demasiados intentos desde esta red. Espere un minuto.' : err.message)

@@ -12,8 +12,8 @@ namespace Makoto.Api.Controllers;
 [ApiController]
 [Route("api/admin")]
 [Produces("application/json")]
-// T2-20: JWT del administrador (antes la clave temporal X-Admin-Key)
-[AdminAutenticado]
+// T2-20: JWT del panel (Identity). Lectura: Admin e Investigador (el tutor puede ver cuotas y telemetría)
+[AdminAutenticado(Roles = Roles.Lectura)]
 // T2-18: máximo de solicitudes por minuto y por IP (Program.cs, política "admin") contra la fuerza bruta
 [EnableRateLimiting("admin")]
 public class AdminController(MakotoDbContext db) : ControllerBase

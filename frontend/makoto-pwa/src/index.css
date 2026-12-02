@@ -92,6 +92,11 @@ button.chico { padding: 4px 10px; font-size: .85rem; }
 .tarjeta.acceso { max-width: 420px; }
 .campo { display: block; font-weight: 500; margin-bottom: 14px; }
 .campo input { display: block; width: 100%; margin-top: 6px; font: inherit; padding: 9px 12px; border: 1px solid var(--borde); border-radius: 8px; background: var(--fondo); color: var(--texto); }
+.cuenta-form { max-width: 420px; margin-top: 16px; }
+.cuenta-form select { display: block; width: 100%; margin-top: 6px; font: inherit; padding: 9px 12px; border: 1px solid var(--borde); border-radius: 8px; background: var(--fondo); color: var(--texto); }
+.tabla-scroll { overflow-x: auto; }
+tr.resaltado td { color: var(--aviso); }
+p.ok { color: var(--acento); }
 .sesion-admin { display: flex; justify-content: flex-end; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 960px; margin: 0 auto 16px; }
 
 /* ── D-15: A5 «Voz a partir de un audio» (Voice Studio) ── */
