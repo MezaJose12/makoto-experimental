@@ -340,8 +340,11 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var cambiar = await client.PutAsJsonAsync("/api/admin/voces/conjunto", new { orden = new[] { 1 }, activas = new[] { 1 } });
         var eliminar = await client.DeleteAsync("/api/admin/voces/1");
+        // D-16 fase 2: analizar una grabación (A4) también es solo de Admin
+        var analizar = await client.PostAsync("/api/admin/voces/analizar", new MultipartFormDataContent());
 
         Assert.Equal(HttpStatusCode.Forbidden, cambiar.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, eliminar.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, analizar.StatusCode);
     }
 }

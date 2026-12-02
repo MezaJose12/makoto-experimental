@@ -67,7 +67,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `AuthController.cs` | Login con Identity (`UserManager`): JWT de 2 h, bloqueo de 1 min tras 5 fallos, 10 intentos/min por IP, mismo mensaje si el usuario no existe. `sesion`, `logout` (revoca) y `contrasena`. Todo queda en `accesos_admin` | T2-20 ✅ |
 | `UsuariosController.cs` | Solo Admin: listar, crear (Admin o Investigador) y eliminar cuentas; `GET /api/admin/accesos` | T2-20 ✅ |
 | `VoiceStudioController.cs` | `/api/admin/voice-studio/*`: puente entre el panel y Voice Studio (Colab). Guarda y prueba la URL del túnel, lista, sube (≤ 100 MB, con tramo), escucha y borra voces, sintetiza, avance de trabajos, WAV y metadatos. Reenvía con `VoiceStudio:ApiKey` (solo en el servidor); traduce el 401 de Colab a 502 y la caída a 503. Límite propio de 120/min | D-15 ✅ |
-| `VocesController.cs` | `/api/admin/voces`: A2. Lista con estado (certificada, duración fuera de rango…), escuchar el MP3, subir y certificar una pista (≤ 50 MB, `procesar.py`), guardar orden base y voces activas (confirmación si ya hay sesiones; duraciones ±1 s) y eliminar voces sin uso. Lectura Admin e Investigador; cambios solo Admin | D-16 fase 1 ✅ |
+| `VocesController.cs` | `/api/admin/voces`: A2. Lista con estado (certificada, duración fuera de rango…), escuchar el MP3, subir y certificar una pista (≤ 50 MB, `procesar.py`), guardar orden base y voces activas (confirmación si ya hay sesiones; duraciones ±1 s), eliminar voces sin uso y **analizar** una grabación sin guardarla (A4). Lectura Admin e Investigador; cambios solo Admin | D-16 fases 1 y 2 ✅ |
 
 ### `Data/` · acceso a datos (EF Core)
 
@@ -175,7 +175,9 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `src/modules/dashboard/sesionAdmin.js` | Guarda el JWT y su vencimiento solo en la pestaña (`sessionStorage`) | T2-20 ✅ |
 | `src/modules/dashboard/DashboardView.jsx` | A1: indicadores, «Descargar resultados (CSV)», 4 tarjetas de acción, cuotas en vivo, contrabalanceo y sesiones recientes; se actualiza cada 30 s | T2-12 ✅ |
 | `src/modules/dashboard/VocesView.jsx` | A2 «Voces del experimento» (`/admin/voces`): subir pistas con avance, resultado de Praat, tabla (etiqueta, código, origen, F0, duración, certificación, activa), ↑ ↓, escuchar, eliminar, guardar con confirmación. Investigador: solo lectura | D-16 fase 1 ✅ |
-| `src/modules/dashboard/VozDesdeAudioView.jsx` | A5 «Voz a partir de un audio» (`/admin/voz-desde-audio`): conexión con Colab, subir audio o video con forma de onda y tramo, avance de subida y de proceso, voces (escuchar, borrar), generar guion con semilla y velocidad, WAV y JSON. Audios como blob (CSP `media-src blob:`) | D-15 ✅ |
+| `src/modules/dashboard/VocesPersonalizadasView.jsx` | A4 «Voces personalizadas» (`/admin/voces-personalizadas`, solo Admin): subir una grabación y certificarla con `CertificarPista` | D-16 fase 2 ✅ |
+| `src/modules/dashboard/CertificarPista.jsx` | Formulario común de A4 y A5: nombre, código, género, F0 objetivo (mantener, celda u otro), nivel; «Analizar con Praat» y «Certificar y agregar» (PSOLA si hay objetivo) | D-16 fase 2 ✅ |
+| `src/modules/dashboard/VozDesdeAudioView.jsx` | A5 «Voz a partir de un audio» (`/admin/voz-desde-audio`): conexión con Colab, subir audio o video con forma de onda y tramo, avance de subida y de proceso, voces (escuchar, borrar), generar guion con semilla y velocidad, WAV y JSON, y **«Enviar a voces del experimento»** (D-16 fase 2). Audios como blob (CSP `media-src blob:`) | D-15 ✅ |
 
 ## `datos/audios`
 
@@ -244,5 +246,4 @@ Diseño de interfaces: Figma «Makoto · Interfaces», https://www.figma.com/des
 | --- | --- |
 | T2-12 y T2-20 Panel | `DashboardView` → A0 y A1 con las tarjetas; `Administrador` y login JWT; exportación CSV |
 | D-15 Clonación → voces del experimento | El WAV generado en A5 pasa al procesador de pistas (F0 con PSOLA, 70 dB, MP3, SHA-256) y queda como voz nueva en A2 (junto con D-16) |
-| D-16 fase 2 · A4 y A5 → A2 | `VocesPersonalizadasView` (grabación + PSOLA con `procesar.py`); botón «Enviar a voces del experimento» en A5 |
 | D-16 fase 3 · A3 | Guion y parámetros editables (tabla `ajustes`), síntesis con Azure desde el servidor y calibración por celda con avance |

@@ -144,6 +144,8 @@ export const voces = {
   listar: (token) => request('/api/admin/voces', conClave(token)),
   audio: (token, id) => blobConClave(`/api/admin/voces/${id}/audio`, token),
   subir: (token, formulario, onAvance) => subirConAvance('/api/admin/voces', token, formulario, onAvance),
+  // D-16 fase 2 (A4): mide una grabación con Praat sin guardarla
+  analizar: (token, formulario, onAvance) => subirConAvance('/api/admin/voces/analizar', token, formulario, onAvance),
   guardarConjunto: (token, orden, activas, confirmar = false) =>
     request('/api/admin/voces/conjunto', { method: 'PUT', body: { orden, activas, confirmar }, ...conClave(token) }),
   eliminar: (token, id) => request(`/api/admin/voces/${id}`, { method: 'DELETE', ...conClave(token) }),

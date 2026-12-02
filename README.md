@@ -339,8 +339,9 @@ El panel (`/admin`, incluida la pantalla A5) exige iniciar sesión. Se usa **ASP
 - **«Descargar resultados (CSV)»:** dataset anonimizado (detalle abajo). Lo pueden descargar Admin e Investigador.
 - **Las 4 tarjetas de acción:**
   - Tarjeta 1 → A2 «Voces del experimento» (D-16, ver abajo). Investigador: solo lectura.
+  - Tarjeta 3 → A4 «Voces personalizadas» (D-16 fase 2, solo Admin).
   - Tarjeta 4 → A5 (Voice Studio, solo Admin).
-  - Las tarjetas 2 y 3 (A3 y A4) dicen «Próximamente»: llegan en las fases 2 y 3 de D-16.
+  - La tarjeta 2 (A3) dice «Próximamente»: llega en la fase 3 de D-16.
 - **Cuotas en vivo:** por voz, las evaluaciones de sesiones completas (con barra hacia la meta), cuántas sesiones empezaron por esa voz y cuántas están en curso.
 - **Contrabalanceo voz × posición:** veces que cada voz se escuchó en 1.º, 2.º… lugar. Con el cuadrado latino las filas deben quedar parejas.
 - **Sesiones recientes:** voces verificadas, intentos de adelantar, salidas de la página y latencia.
@@ -407,6 +408,7 @@ La voz queda **inactiva** al final de la lista, certificada o con sus observacio
 | POST | `/api/admin/voces` | Multipart: `archivo`, `codigo`, `genero`, `nivel?`, `f0ObjetivoHz?`, `ajustarF0`, `origen`, `nombre?` → `201` |
 | PUT | `/api/admin/voces/conjunto` | `{ orden: [ids], activas: [ids], confirmar }` → `200`, `409` (pide confirmar) o `422` |
 | DELETE | `/api/admin/voces/{id}` | Solo voces inactivas y sin sesiones → `204` o `409` |
+| POST | `/api/admin/voces/analizar` | D-16 fase 2 (A4). Multipart: `archivo`, `genero` → F0, duración e intensidad del original y diferencia de duración con las activas. No guarda nada |
 
 **Python en Render.** `Dockerfile.render` instala Python, un entorno en `/opt/audio-venv` con `tools/audio-pipeline/requirements-servidor.txt` (Parselmouth, imageio-ffmpeg, numpy) y copia `procesar.py` a `/app/audio-pipeline/`. Variables (ya fijadas en la imagen): `Pipeline__Python`, `Pipeline__Script`. Sin ellas (p. ej. `dotnet run` en Windows sin Python), A2 funciona pero no deja subir pistas. Se procesa una pista a la vez (el plan gratuito tiene 512 MB).
 
@@ -421,6 +423,15 @@ powershell -ExecutionPolicy Bypass -File tools\verificar.ps1 -SinDocker
 # 3) Commit, push y Render → Manual Deploy (la imagen tarda ~2 min más por Python)
 ```
 En el log de Render, el primer arranque debe decir `Audios importados a la base de datos: 6 de 6 pendientes.`
+
+### Voces personalizadas · A4 y voz clonada A5 → A2 (D-16 fase 2)
+
+**A4** (`/admin/voces-personalizadas`, Tarjeta 3, solo Admin): sube una grabación del guion (WAV, MP3, M4A…).
+1. **Analizar con Praat:** F0 medio, duración e intensidad, y cuánto se aleja la duración de las voces activas (máximo 1 s). No guarda nada.
+2. **F0 objetivo:** «Mantener original», el de una celda del diseño (p. ej. `M_GRAVE · 100 Hz`) u «Otro…». Si se elige, el servidor lleva el F0 medio al objetivo con **PSOLA** de Praat (Manipulation → PitchTier × factor → overlap-add): toda la curva se multiplica por igual, así que se conserva la entonación y la duración. Se rechaza un objetivo a más de una octava; el panel avisa si el cambio es mayor de ±25–33 %, porque suele sonar artificial.
+3. **Certificar y agregar:** 70 dB, MP3, medición del MP3 final y certificación (F0 a ±5 Hz del objetivo, fuera de 145–165 Hz). La voz queda **inactiva** en A2 con origen «Grabación».
+
+**A5 → A2:** después de generar el guion con una voz clonada, «Enviar a voces del experimento» descarga el WAV de Colab (Colab debe seguir encendido) y abre el mismo formulario. La voz queda con origen «Clonada (XTTS)» y el nombre de la voz de Voice Studio.
 
 ## Flujo del participante: bienvenida, perfil anónimo e instrumentos (D-17)
 
@@ -761,6 +772,9 @@ Para revisar dependencias vulnerables: `dotnet list package --vulnerable --inclu
 | A2: «No se pudo leer el audio» (`422`) | El archivo está dañado o no es audio. Conviértalo a WAV o MP3 |
 | A2: «Ya hay participantes» al guardar | Es lo esperado si ya hay sesiones: confirme solo si quiere cambiar el conjunto de voces del estudio (se analiza por separado) |
 | A2: «Las voces activas difieren X s en duración» (`422`) | Desactive la voz más larga o la más corta, o vuelva a generarla con otra velocidad |
+| A4: «El F0 objetivo está demasiado lejos del original: más de una octava» (`422`) | Elija un objetivo más cercano o grabe en un tono más cercano al deseado |
+| A4: la voz queda «No certificada» con «F0 … fuera de ±5 Hz del objetivo» | PSOLA no alcanzó el objetivo (voz muy irregular o con ruido). Grabe en un lugar silencioso o elija un objetivo más cercano |
+| A5: «No se pudo descargar el audio de Colab» al enviar a voces | Colab se apagó o cambió la URL: vuelva a conectarlo y genere de nuevo, o descargue el WAV y súbalo en A4 |
 | A2: «Voz en uso» al eliminar | Algún participante la escuchó: se conserva para el análisis. Déjela inactiva |
 | Participante: «El audio de esta voz no está certificado» (`503`) tras D-16 | La voz no tiene su audio en Neon: el log del arranque dice cuántas se importaron. Compruebe que `datos/audios/certificados/*.mp3` está en el commit desplegado y vuelva a desplegar |
 | Certificación rechazada por duración | Ajuste `velocidad` por voz en `config.json` y repita `generar` y `certificar`. |
@@ -831,6 +845,14 @@ Para la revisión con el Tutor 2, la misma verificación contra Neon: ver [docs/
 - [ ] Desactivar una voz y guardar con sesiones existentes pide confirmación; al confirmar, una sesión nueva recibe 5 voces.
 - [ ] Con la cuenta `Investigador`, A2 se ve sin botones de cambio y `PUT /api/admin/voces/conjunto` responde `403`.
 - [ ] `pytest -q tests` en `tools/audio-pipeline` (incluye `test_procesar.py`) y `dotnet test` en verde.
+
+## Verificación de D-16 fase 2 (A4 y A5 → A2)
+
+- [ ] Tarjeta 3 abre A4; con la cuenta `Investigador` dice «Solo administrador».
+- [ ] Subir una grabación, elegir género y «Analizar con Praat»: muestra F0, duración, intensidad y la diferencia con las activas.
+- [ ] Con F0 objetivo `M_GRAVE · 100 Hz`, «Certificar y agregar» crea la voz con F0 medido a ±5 Hz de 100 y la misma duración; aparece inactiva en A2 con origen «Grabación».
+- [ ] En A5, tras generar un audio, «Enviar a voces del experimento» crea una voz con origen «Clonada (XTTS)».
+- [ ] `POST /api/admin/voces/analizar` con la cuenta `Investigador` responde `403`.
 
 ## Verificación de T2-12 (Dashboard y CSV · REV-TEC 06)
 

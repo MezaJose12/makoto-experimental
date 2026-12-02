@@ -133,7 +133,7 @@ function Subir({ token, alSubir, deshabilitado }) {
           </div>
           <p className="nota">
             La pista no se modifica en tono: si indicas un F0 objetivo, solo se comprueba que el F0 medido quede dentro de la
-            tolerancia. Para llevar una grabación a un F0 concreto usa «Voces personalizadas» (Tarjeta 3).
+            tolerancia. Para llevar una grabación a un F0 concreto usa <Link to="/admin/voces-personalizadas">Voces personalizadas</Link> (Tarjeta 3).
           </p>
           <div className="vs-acciones">
             <button type="submit" disabled={deshabilitado || ocupado || !genero}>

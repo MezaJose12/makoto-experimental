@@ -13,7 +13,7 @@ const ESTADOS = { Iniciada: 'Iniciada', EnAudio: 'Escuchando', Completada: 'Comp
 const TARJETAS = [
   { n: 1, titulo: 'Voces del experimento', texto: 'Sube pistas ya sintetizadas, elige cuáles escucharán los participantes y en qué orden.', boton: 'Gestionar voces', ruta: '/admin/voces' },  // D-16: A2
   { n: 2, titulo: 'Parámetros y generación', texto: 'Sube el guion, define voces, F0 y velocidad; sintetiza con Azure y certifica con Praat automáticamente.', boton: 'Configurar y generar' },
-  { n: 3, titulo: 'Voces personalizadas', texto: 'Sube una grabación propia; se ajusta al F0 objetivo y se normaliza para usarla en el test.', boton: 'Subir voz' },
+  { n: 3, titulo: 'Voces personalizadas', texto: 'Sube una grabación propia; se ajusta al F0 objetivo y se normaliza para usarla en el test.', boton: 'Subir voz', ruta: '/admin/voces-personalizadas', soloAdmin: true },  // D-16 fase 2: A4
   { n: 4, titulo: 'Voz a partir de un audio', texto: 'Genera una voz nueva a partir de un audio o video de referencia (clonación con Voice Studio).', boton: 'Abrir', ruta: '/admin/voz-desde-audio', soloAdmin: true },
 ]
 

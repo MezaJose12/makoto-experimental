@@ -7,6 +7,7 @@ import VozDesdeAudioView from './modules/dashboard/VozDesdeAudioView.jsx'
 import PanelAdmin from './modules/dashboard/PanelAdmin.jsx'
 import CuentaView from './modules/dashboard/CuentaView.jsx'
 import VocesView from './modules/dashboard/VocesView.jsx'
+import VocesPersonalizadasView from './modules/dashboard/VocesPersonalizadasView.jsx'
 
 export default function App() {
   return (
@@ -27,6 +28,8 @@ export default function App() {
             <Route index element={<DashboardView />} />
             {/* D-16: pantalla A2 · voces del experimento (subir, activar, ordenar) */}
             <Route path="voces" element={<VocesView />} />
+            {/* D-16 fase 2: pantalla A4 · grabación propia con PSOLA */}
+            <Route path="voces-personalizadas" element={<VocesPersonalizadasView />} />
             {/* D-15: pantalla A5 · Voice Studio en Colab a través de Makoto */}
             <Route path="voz-desde-audio" element={<VozDesdeAudioView />} />
             {/* T2-20 (Identity): contraseña, usuarios y registro de accesos */}

@@ -64,3 +64,18 @@ public sealed class SubirVozForm
 public sealed record SubirVozResponse(VozResponse Voz, MedicionResponse Original, MedicionResponse Final, bool Psola);
 
 public sealed record MedicionResponse(decimal F0MedioHz, decimal F0DesviacionHz, decimal DuracionS, decimal IntensidadDb);
+
+/// <summary>D-16 fase 2 (A4): pista que se analiza con Praat antes de certificarla. No se guarda nada.</summary>
+public sealed class AnalizarVozForm
+{
+    [Required] public IFormFile? Archivo { get; set; }
+    [Required] public GeneroVocal? Genero { get; set; }
+}
+
+/// <summary>
+/// Resultado del análisis (Figma A4): lo que midió Praat y cuánto se aleja la duración de la mediana de las voces
+/// activas. Si la diferencia supera MaxDiferenciaDuracionS, la voz no podrá activarse: conviene volver a grabar.
+/// </summary>
+public sealed record AnalisisVozResponse(
+    MedicionResponse Original, decimal? DuracionReferenciaS, decimal? DiferenciaDuracionS, ParametrosResponse Parametros);
+

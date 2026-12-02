@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { voiceStudio } from '../../services/api.js'
+import CertificarPista from './CertificarPista.jsx'
 
 // D-15 · Pantalla A5 «Voz a partir de un audio» (Figma). Usa Voice Studio (Modulo_Extraccion) en Colab:
 //  1. Conexión: el administrador pega la URL que imprime el cuaderno (cambia en cada sesión de Colab).
@@ -333,6 +334,9 @@ function Generar({ clave, voces, deshabilitado }) {
   const [avance, setAvance] = useState(null)
   const [resultado, setResultado] = useState(null)
   const [error, setError] = useState('')
+  // D-16 fase 2: el WAV generado pasa a «Voces del experimento» (A2) con análisis, PSOLA opcional y certificación
+  const [paraEnviar, setParaEnviar] = useState(null)
+  const [preparando, setPreparando] = useState(false)
   const vivo = useRef(true)
   useEffect(() => () => { vivo.current = false }, [])
 
@@ -342,7 +346,7 @@ function Generar({ clave, voces, deshabilitado }) {
 
   async function generar(e) {
     e.preventDefault()
-    setError(''); setResultado(null)
+    setError(''); setResultado(null); setParaEnviar(null)
     try {
       setAvance({ etiqueta: 'En cola', pct: 0 })
       const { job_id: trabajo } = await voiceStudio.sintetizar(clave,
@@ -366,6 +370,18 @@ function Generar({ clave, voces, deshabilitado }) {
     : null), [resultado])
   useEffect(() => () => { if (urlMeta) URL.revokeObjectURL(urlMeta) }, [urlMeta])
   const base = resultado ? `${(resultado.voz || 'voz').replace(/[^\w-]+/g, '_')}_${resultado.trabajo}` : ''
+
+  async function prepararEnvio() {
+    setPreparando(true); setError('')
+    try {
+      const blob = await voiceStudio.audio(clave, resultado.trabajo)
+      if (vivo.current) setParaEnviar(new File([blob], `${base}.wav`, { type: blob.type || 'audio/wav' }))
+    } catch (err) {
+      if (vivo.current) setError(`No se pudo descargar el audio de Colab: ${mensaje(err)}`)
+    } finally {
+      if (vivo.current) setPreparando(false)
+    }
+  }
 
   return (
     <section className="tarjeta ancha">
@@ -405,8 +421,20 @@ function Generar({ clave, voces, deshabilitado }) {
           <AudioProtegido cargar={cargarAudio} nombreDescarga={`${base}.wav`} />
           {resultado.meta ? <p className="nota">
             <a href={urlMeta} download={`${base}.json`}>Descargar metadatos (JSON)</a> · SHA-256 {resultado.meta?.audio_sha256?.slice(0, 12)}…
-            · Antes de usarlo en el test debe medirse y certificarse como las demás voces (pantalla A2, pendiente).
           </p> : <p className="aviso">Sin metadatos: Colab usa un main.py antiguo. Suba el de Modulo_Extraccion del repo.</p>}
+          {/* D-16 fase 2: antes de usarla en el test se mide y certifica como las demás voces */}
+          {!paraEnviar && (
+            <button type="button" className="secundario" onClick={prepararEnvio} disabled={preparando}>
+              {preparando ? 'Descargando de Colab…' : 'Enviar a voces del experimento'}
+            </button>
+          )}
+          {paraEnviar && (
+            <>
+              <h3>Certificar como voz del experimento</h3>
+              <CertificarPista token={clave} archivo={paraEnviar} origen="Clonada"
+                               nombreInicial={`Clonada · ${resultado.voz ?? ''}`.trim()} vozTts={resultado.voz} />
+            </>
+          )}
         </div>
       )}
     </section>

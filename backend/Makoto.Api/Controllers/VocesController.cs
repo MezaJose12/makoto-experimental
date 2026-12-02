@@ -82,12 +82,8 @@ public class VocesController(MakotoDbContext db, IConfiguration config, Procesad
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Subir([FromForm] SubirVozForm form, CancellationToken ct)
     {
-        var archivo = form.Archivo!;
-        var extension = Path.GetExtension(archivo.FileName).ToLowerInvariant();
-        if (archivo.Length == 0 || archivo.Length > MaxSubidaBytes || !Extensiones.Contains(extension))
-            return Problem(title: "Archivo no válido",
-                detail: $"Suba un audio MP3, WAV, M4A, OGG, WEBM o FLAC de hasta {MaxSubidaBytes / 1024 / 1024} MB.",
-                statusCode: StatusCodes.Status400BadRequest);
+        if (ArchivoNoValido(form.Archivo!) is { } invalido)
+            return invalido;
         if (form.AjustarF0 && form.F0ObjetivoHz is null)
             return Problem(title: "Falta el F0 objetivo", detail: "Para ajustar el tono con PSOLA indique el F0 objetivo.",
                 statusCode: StatusCodes.Status400BadRequest);
@@ -100,11 +96,8 @@ public class VocesController(MakotoDbContext db, IConfiguration config, Procesad
         var carpeta = Directory.CreateTempSubdirectory("makoto-voz-");
         try
         {
-            // Nombre propio en una carpeta propia: el nombre que envía el navegador nunca toca el disco
-            var entrada = Path.Combine(carpeta.FullName, "entrada" + extension);
+            var entrada = await GuardarTemporalAsync(form.Archivo!, carpeta, ct);
             var salida = Path.Combine(carpeta.FullName, "salida.mp3");
-            await using (var destino = System.IO.File.Create(entrada))
-                await archivo.CopyToAsync(destino, ct);
 
             ProcesadorAudio.Resultado r;
             try
@@ -159,6 +152,52 @@ public class VocesController(MakotoDbContext db, IConfiguration config, Procesad
             var respuesta = new SubirVozResponse(
                 ARespuesta(voz, true, 0, null, p), AMedicion(r.Original!), AMedicion(final), r.Psola);
             return StatusCode(StatusCodes.Status201Created, respuesta);
+        }
+        finally
+        {
+            try { carpeta.Delete(recursive: true); } catch (IOException) { /* el sistema la limpiará */ }
+        }
+    }
+
+    /// <summary>
+    /// D-16 fase 2 (A4): mide una grabación con Praat SIN guardarla, para decidir antes de certificar
+    /// (F0 original, duración frente a las voces activas, intensidad que se igualará a 70 dB).
+    /// </summary>
+    [HttpPost("analizar")]
+    [AdminAutenticado(Roles = Roles.Admin)]
+    [RequestSizeLimit(MaxSubidaBytes + 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxSubidaBytes + 1024 * 1024)]
+    [ProducesResponseType<AnalisisVozResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Analizar([FromForm] AnalizarVozForm form, CancellationToken ct)
+    {
+        if (ArchivoNoValido(form.Archivo!) is { } problema)
+            return problema;
+
+        var carpeta = Directory.CreateTempSubdirectory("makoto-voz-");
+        try
+        {
+            var entrada = await GuardarTemporalAsync(form.Archivo!, carpeta, ct);
+            ProcesadorAudio.Medicion m;
+            try { m = await procesador.AnalizarAsync(entrada, form.Genero!.Value, ct); }
+            catch (AudioInvalidoException e)
+            {
+                return Problem(title: "No se pudo analizar el audio", detail: e.Message, statusCode: StatusCodes.Status422UnprocessableEntity);
+            }
+            catch (ProcesadorNoDisponibleException e)
+            {
+                return Problem(title: "Procesador no disponible", detail: e.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var p = await ParametrosPipeline.CargarAsync(db, config, ct);
+            var activas = await db.Condiciones.AsNoTracking()
+                .Where(c => c.Activa && c.Sha256 != null && c.DuracionSegundos != null)
+                .Select(c => c.DuracionSegundos!.Value).ToListAsync(ct);
+            var referencia = Mediana(activas);
+            return Ok(new AnalisisVozResponse(AMedicion(m), referencia,
+                referencia is { } r ? Math.Round(m.DuracionS - r, 2) : null, AParametros(p)));
         }
         finally
         {
@@ -263,6 +302,25 @@ public class VocesController(MakotoDbContext db, IConfiguration config, Procesad
     }
 
     // ── Auxiliares ──────────────────────────────────────────────────────────
+
+    private IActionResult? ArchivoNoValido(IFormFile archivo)
+    {
+        var extension = Path.GetExtension(archivo.FileName).ToLowerInvariant();
+        return archivo.Length == 0 || archivo.Length > MaxSubidaBytes || !Extensiones.Contains(extension)
+            ? Problem(title: "Archivo no válido",
+                detail: $"Suba un audio MP3, WAV, M4A, OGG, WEBM o FLAC de hasta {MaxSubidaBytes / 1024 / 1024} MB.",
+                statusCode: StatusCodes.Status400BadRequest)
+            : null;
+    }
+
+    /// <summary>Nombre propio en una carpeta propia: el nombre que envía el navegador nunca toca el disco.</summary>
+    private static async Task<string> GuardarTemporalAsync(IFormFile archivo, DirectoryInfo carpeta, CancellationToken ct)
+    {
+        var entrada = Path.Combine(carpeta.FullName, "entrada" + Path.GetExtension(archivo.FileName).ToLowerInvariant());
+        await using var destino = System.IO.File.Create(entrada);
+        await archivo.CopyToAsync(destino, ct);
+        return entrada;
+    }
 
     private static decimal? Mediana(IReadOnlyList<decimal> valores)
     {
