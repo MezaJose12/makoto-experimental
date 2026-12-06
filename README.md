@@ -211,6 +211,20 @@ Ningún F0 cae en la banda ambigua de 145–165 Hz.
 
 `dotnet test Makoto.slnx` no necesita base de datos: conversión de la cadena de conexión, catálogo 2 × 3, cuadrado latino y Asignador, instrumentos, CSV, seguridad del panel (401/403), telemetría y reglas de las voces. `pytest -q tests` en `tools/audio-pipeline` prueba la síntesis, la certificación y `procesar.py` con Praat real. Dependencias vulnerables: `dotnet list package --vulnerable --include-transitive`.
 
+## Ubicación del repositorio (T2-33)
+
+El repo vive en `C:\dev\makoto-experimental`, **fuera de OneDrive**: la sincronización bloqueaba `bin`, `obj`, `node_modules` y `.pytest_cache`. Para moverlo desde otra carpeta (con OneDrive en pausa y VS Code cerrado):
+
+```powershell
+robocopy "<carpeta actual>" C:\dev\makoto-experimental /E /XD bin obj node_modules .venv .pytest_cache dist
+cd C:\dev\makoto-experimental
+git status        # debe decir «nothing to commit»
+cd tools\audio-pipeline; py -3.12 -m venv .venv; .venv\Scripts\python.exe -m pip install -r requirements.txt; cd ..\..
+powershell -ExecutionPolicy Bypass -File tools\verificar.ps1
+```
+
+`.git` (con `core.hooksPath=.githooks`) viaja con la copia. Los entornos (`.venv`, `node_modules`) no se copian: se recrean. Borre la copia vieja solo cuando `verificar.ps1` salga en verde en la nueva.
+
 ## Problemas frecuentes
 
 | Síntoma | Causa y solución |
