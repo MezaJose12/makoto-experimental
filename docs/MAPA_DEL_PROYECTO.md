@@ -237,6 +237,7 @@ Servicio independiente en Python (FastAPI :8000). Makoto lo llamará desde el se
 | `revisiones/REV-TEC-05.md` | Guion y evidencia de la revisión de Telemetría (T2-10 y T2-11) |
 | `pruebas/T2-19-moviles.md` | Matriz de compatibilidad del reproductor en celulares y navegadores |
 | `Planificacion_Scrum_Makoto_Tutores-v6.xlsx` | Planificación Scrum (en su copia local) |
+| `Planificacion_Scrum_Makoto_Tutores-v7.xlsx` | Replanificación del 02/12: hoja «Sprint 3b · Consolidación» (trabajo agregado T2-26 a T2-31 con evidencia y sprint T2-32 a T2-36), estados reales en «Tutor 2», riesgos R-19 y R-20 y control de cambios v7. Hitos sin cambios |
 
 Diseño de interfaces: Figma «Makoto · Interfaces», https://www.figma.com/design/BnRPGTBOFFFJMNFhBsl04p (P1–P6 del participante, A0–A5 del administrador).
 
