@@ -1,10 +1,15 @@
 # Documentación
 
-Arquitectura (draw.io) y planificación del proyecto.
+| Archivo | Contenido |
+| --- | --- |
+| `ARQUITECTURA.md` | **Empiece aquí.** Piezas, flujo de datos y dónde vive cada cosa (T2-36) |
+| `API.md` | Contrato REST completo |
+| `MAPA_DEL_PROYECTO.md` | Qué hace cada carpeta y archivo, a qué tarea pertenece y su estado. Se actualiza con cada tarea |
+| `decisiones.md` | Decisiones D-01 a D-18, con el escenario y el guion definitivos |
+| `instrumentos.md` | PETS, Calidez, intención de uso, chequeos de manipulación, PSS-4 y criterios de exclusión |
+| `VERIFICACIONES.md` | Listas de comprobación de cada revisión técnica |
+| `Planificacion_Scrum_Makoto_Tutores-v7.xlsx` | Planificación vigente (replanificación del 02–03/12, Sprint 3b). La v6 queda como historial |
+| `revisiones/` | Guiones y evidencia de REV-TEC 03 y 05 |
+| `pruebas/T2-19-moviles.md` | Matriz de compatibilidad del reproductor en celulares y navegadores |
 
-- `revisiones/REV-TEC-03.md`: guion y evidencia de la revisión del Asignador y la entrega de la pista (T2-06).
-- `decisiones.md`: decisiones D-01 a D-15, con el escenario y el guion definitivos.
-- `instrumentos.md`: PETS, calidez, chequeos de manipulación y covariables (especificación de T2-08).
-- Interfaces: Figma «Makoto · Interfaces», https://www.figma.com/design/BnRPGTBOFFFJMNFhBsl04p (participante P1–P6, administrador A0–A5).
-- `pruebas/T2-19-moviles.md`: matriz de compatibilidad del reproductor en celulares y navegadores (T2-19).
-- `MAPA_DEL_PROYECTO.md`: qué hace cada carpeta y archivo, a qué tarea pertenece y su estado. Se actualiza con cada tarea.
+Interfaces: Figma «Makoto · Interfaces», https://www.figma.com/design/BnRPGTBOFFFJMNFhBsl04p (participante P1–P6, administrador A0–A5).

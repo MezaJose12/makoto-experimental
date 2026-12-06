@@ -1,6 +1,6 @@
 # Decisiones del proyecto (Iteración 0 y posteriores)
 
-Estado al 25/11/2026 (revisado por la noche: diseño intra-sujeto y herramienta de generación automática). Cada decisión indica qué se eligió, por qué y dónde se aplica en el código.
+Estado al 06/12/2026 (D-16 recortada y D-18 agregadas en la consolidación del Sprint 3b). La versión del 25/11 está en el historial de Git. Cada decisión indica qué se eligió, por qué y dónde se aplica en el código.
 
 Interfaces: Figma «Makoto · Interfaces» (https://www.figma.com/design/BnRPGTBOFFFJMNFhBsl04p). Contiene las pantallas P1–P6 del participante y A0–A5 del administrador.
 
@@ -18,9 +18,10 @@ Interfaces: Figma «Makoto · Interfaces» (https://www.figma.com/design/BnRPGTB
 | D-10 / D-11 / D-12 | Roles, tablero y acuerdos con tutores | Organización del equipo; ver la planificación | Excel de planificación |
 | D-13 | Hosting | Render (un servicio Docker con API y PWA) + Neon (rama producción, AWS us-east-2). **La generación de pistas también corre en el servidor:** Python, Praat y ffmpeg dentro de la imagen, y los audios guardados en Neon, porque el disco de Render gratis se borra en cada despliegue | `render.yaml`, `Dockerfile.render` |
 | D-14 | Integración continua | **GitHub Actions deshabilitado** (cuenta universitaria). Se reemplaza por `tools/verificar.ps1` antes de cada push y por el hook `.githooks/pre-commit` contra secretos. Render despliega solo manualmente | `tools/verificar.ps1`, `render.yaml` |
-| D-15 | Voz a partir de un audio (clonación) | **Hecho (01/12):** Voice Studio (XTTS-v2 + Demucs) en Colab, usado desde la pantalla A5 a través de Makoto. Falta que la pista generada se certifique y entre al test (A2) | `Modulo_Extraccion/`, `VoiceStudioController` |
-| D-16 | Herramienta experimental automática | **Fases 1 y 2 hechas (02/12):** A2 con voces dinámicas, audios en Neon, Praat en el servidor (`procesar.py`) y confirmación si ya hay participantes; A4 con PSOLA y A5 → A2. Falta A3 con Azure (fase 3). El panel del administrador hace todo sin scripts ni consola: subir el guion, definir voces, F0, velocidad y tolerancias, sintetizar con Azure, calibrar y certificar con Praat (Tarjeta 2), subir pistas ya hechas (Tarjeta 1) y grabaciones propias ajustadas al F0 con PSOLA (Tarjeta 3). Las voces son dinámicas: se pueden agregar más allá de las 6 celdas, y se elige cuáles entran al test. Los parámetros de la Introducción son los valores por defecto, no un límite | Pantallas A0–A5 |
+| D-15 | Voz a partir de un audio (clonación) | **Hecho (01/12):** Voice Studio (XTTS-v2 + Demucs) en Colab, usado desde la pantalla A5 a través de Makoto. Desde el 02/12, «Enviar a voces del experimento» la lleva a A4 para medirla y certificarla. Antes faltaba que la pista generada se certifique y entre al test (A2) | `Modulo_Extraccion/`, `VoiceStudioController` |
+| D-16 | Herramienta experimental automática | **Hecho y recortado (02/12):** A2 con voces dinámicas, audios en Neon y certificación con Praat en el servidor (`procesar.py`), con confirmación si ya hay participantes; A4 con PSOLA; A5 → A2. **A3 (generar voces con Azure desde el panel) se descartó**: las 6 voces ya están certificadas y la generación queda como pipeline offline (`tools/audio-pipeline`); lo que garantiza la validez de los estímulos es la certificación, que se conserva. El código de A3 quedó en un `git stash` del 02/12. Intención original: un panel que hiciera todo sin scripts (guion, voces, F0, velocidad, síntesis, calibración y certificación) | Pantallas A0, A1, A2, A4, A5; `Controllers/VocesController.cs`, `Services/Audios/`, `tools/audio-pipeline/procesar.py` |
 | D-17 | Cuentas y acceso (02/12) | **Panel:** ASP.NET Core Identity solo núcleo (sin páginas Razor de *Areas/Identity* ni cookies): usuarios, roles «Admin» e «Investigador» (solo lectura, p. ej. el tutor), hash PBKDF2-HMAC-SHA512, bloqueo de 1 min tras 5 fallos, sello de seguridad para revocar sesiones y registro de accesos. La PWA conserva su pantalla A0 y recibe un JWT de 2 h, como pide T2-20. Sin registro público: las cuentas las crea un Admin. **Participantes:** sin cuenta ni correo; perfil anónimo al inicio (edad, sexo, carrera, semestre…), para respetar D-07 | `AuthController`, `UsuariosController`, `CuentaView` |
+| D-18 | Cómo se prueba (03/12) | **Sin pruebas locales.** En el PC solo se compila (`tools/verificar.ps1`: secretos, `dotnet test`, lint y build de la PWA, pytest); todo se prueba directamente en Render (rama `desarrollo` de Neon cuando hace falta). Se retiran Docker Compose, el Dockerfile local y la web-app de Voice Studio (T2-35), y las migraciones se compactan en una sola `ModeloInicial` (T2-34, 06/12; Neon solo tenía datos de prueba) | `tools/verificar.ps1`, `docs/ARQUITECTURA.md`, `Migrations/` |
 
 ## D-05 · Estímulo
 
@@ -45,4 +46,4 @@ Criterios del guion:
 - **Seguridad.** No da consejos clínicos ni diagnósticos, y termina derivando a un recurso humano.
 - **Duración.** 97 palabras, unos 39 s con las velocidades de D-04, dentro del rango de 35–45 s.
 
-Cada cambio del guion exige volver a sintetizar y certificar los 6 audios. Ver la sección «Audios» del README.
+Cada cambio del guion exige volver a sintetizar y certificar los 6 audios (pipeline offline) y subirlos desde A2. Ver la sección «Audios» del README.

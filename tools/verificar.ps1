@@ -1,19 +1,17 @@
 ﻿<#
-Verificación local de Makoto: reemplaza a GitHub Actions mientras esté deshabilitado
-(cuenta universitaria). Ejecútela ANTES de cada push y antes de desplegar en Render.
+Verificación de Makoto antes de cada push y de cada despliegue en Render. Reemplaza a GitHub Actions
+mientras esté deshabilitado (cuenta universitaria, D-14).
 
-Hace lo mismo que .github/workflows/ci.yml:
+T2-35 (06/12): sin pruebas locales (decisión del 03/12). Ya no levanta Docker Compose ni la imagen:
+se compila y se prueba aquí, y el sistema se prueba directamente en Render.
   1. Secretos: ningún .env ni URI/contraseña de Neon en los archivos versionados.
   2. Back-end: dotnet test.
   3. PWA: npm ci, lint y build.
   4. Pipeline de audio: pytest (si existe tools/audio-pipeline/.venv).
-  5. Docker Compose desde cero, en un proyecto aparte (no toca sus datos locales):
-     /health, /health/ready, 6 condiciones, 60 sesiones simultáneas → 10 por celda, audio MP3.
-  6. La imagen de Render (Dockerfile.render) compila.
 
 Uso, desde la raíz del repositorio:
-  powershell -ExecutionPolicy Bypass -File tools\verificar.ps1            # todo
-  powershell -ExecutionPolicy Bypass -File tools\verificar.ps1 -SinDocker # solo 1 a 4 (rápido)
+  powershell -ExecutionPolicy Bypass -File tools\verificar.ps1
+(-SinDocker se sigue aceptando y no cambia nada.)
 #>
 param([switch]$SinDocker)
 
@@ -33,7 +31,8 @@ Write-Host "`n== 1. Secretos en los archivos versionados ==" -ForegroundColor Cy
 $versionados = git ls-files
 $envVersionados = $versionados | Where-Object { $_ -match '(^|/)\.env$' -or ($_ -match '(^|/)\.env\.' -and $_ -notmatch '\.env\.(example|development|production)$') }
 # URI con contraseña real (los ejemplos del README usan usuario:clave) y contraseñas de Neon (npg_…)
-$patron = 'npg_[A-Za-z0-9]{8,}|postgres(ql)?://(?!usuario:clave@)[^:/\s]+:[^@\s]{6,}@'
+# T2-35: se admiten los ejemplos usuario:clave@ y el host ficticio ep-ejemplo (prueba de ConnectionStringResolver)
+$patron = 'npg_[A-Za-z0-9]{8,}|postgres(ql)?://(?!usuario:clave@)(?![^\s"]*ep-ejemplo)[^:/\s]+:[^@\s]{6,}@'
 $hallazgos = $versionados | Where-Object { Test-Path $_ -PathType Leaf } |
     Where-Object { $_ -notmatch '\.(mp3|wav|png|jpg|xlsx|drawio)$' } |
     ForEach-Object { Select-String -Path $_ -Pattern $patron -List } |
@@ -69,44 +68,6 @@ if (Test-Path $python) {
     Pop-Location
 } else {
     Write-Host "Omitido: no existe tools/audio-pipeline/.venv (ver README, sección Audios)." -ForegroundColor Yellow
-}
-
-# ── 5 y 6. Docker ────────────────────────────────────────────────────────
-if (-not $SinDocker) {
-    Write-Host "`n== 5. Docker Compose desde cero (proyecto makoto-verificacion) ==" -ForegroundColor Cyan
-    # Usa .env.example (como la CI): sin Neon, clave de ejemplo y base vacía en un volumen aparte.
-    $compose = @("compose", "-p", "makoto-verificacion", "--env-file", ".env.example")
-    $ocupado = Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue
-    if ($ocupado) {
-        Registrar "Docker Compose" $false "El puerto 8080 está en uso: detenga su entorno (docker compose stop) y repita."
-    } else {
-        docker @compose up -d --build
-        $vivo = $false
-        for ($i = 0; $i -lt 60 -and -not $vivo; $i++) {
-            try { $vivo = (Invoke-RestMethod http://localhost:8080/health -TimeoutSec 3) -eq "Healthy" } catch { Start-Sleep 2 }
-        }
-        Registrar "/health" $vivo
-        if ($vivo) {
-            try { $listo = Invoke-RestMethod http://localhost:8080/health/ready; Registrar "/health/ready" ($listo.estado -eq "Healthy") ($listo.componentes | ConvertTo-Json -Compress) }
-            catch { Registrar "/health/ready" $false $_.Exception.Message }
-            try {
-                # T2-20: login con la contraseña de ejemplo de .env.example → token JWT
-                $login = Invoke-RestMethod -Method Post http://localhost:8080/api/auth/login -ContentType "application/json" -Body '{"usuario":"admin","contrasena":"cambie_esta_contrasena"}'
-                $condiciones = @(Invoke-RestMethod http://localhost:8080/api/admin/condiciones -Headers @{ Authorization = "Bearer $($login.token)" } | ForEach-Object { $_ })
-                Registrar "6 condiciones sembradas" ($condiciones.Count -eq 6) "($($condiciones.Count))"
-            } catch { Registrar "6 condiciones sembradas" $false $_.Exception.Message }
-            # 60 sesiones simultáneas sobre una base vacía deben quedar exactamente 10 por celda
-            powershell -ExecutionPolicy Bypass -File tools/revision/prueba-asignador.ps1 -Contrasena cambie_esta_contrasena -Sesiones 60
-            Registrar "Concurrencia: 60 sesiones → 10 por celda y audio MP3" ($LASTEXITCODE -eq 0)
-        } else {
-            docker @compose logs backend
-        }
-        docker @compose down -v
-    }
-
-    Write-Host "`n== 6. Imagen de Render (Dockerfile.render) ==" -ForegroundColor Cyan
-    docker build -f Dockerfile.render -t makoto-render .
-    Registrar "docker build Dockerfile.render" ($LASTEXITCODE -eq 0)
 }
 
 # ── Resumen ──────────────────────────────────────────────────────────────

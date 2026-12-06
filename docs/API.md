@@ -1,0 +1,73 @@
+# Contrato REST de Makoto
+
+Reunido aquí en T2-36 (06/12/2026); antes estaba repartido en el README. Todos los errores son ProblemDetails (`application/problem+json`). El contrato OpenAPI se publica solo en desarrollo (`/openapi/v1.json`).
+
+## Participante (público)
+
+| Método y ruta | Qué hace | Respuestas |
+| --- | --- | --- |
+| `POST /api/sesiones` | Consentimiento + código del estudio → sesión anónima con el orden contrabalanceado de las voces activas | `201` (`sesionId`, `pistas` «Voz k», `pistasEscuchadas`) · `400` sin consentimiento · `403` código incorrecto · `503` sin voces certificadas |
+| `GET /api/sesiones/{id}` | Estado para retomar al recargar | `200` · `404` |
+| `POST /api/sesiones/{id}/perfil` | Edad, sexo, carrera, semestre, experiencia y PSS-4 (D-17) | `201` · `400` · `404` · `409` |
+| `GET /api/sesiones/{id}/pistas/{k}/audio` | MP3 de la voz en la posición k (solo la siguiente, con perfil y la anterior evaluada) | `200 audio/mpeg` · `404` · `409` bloqueada o sesión cerrada · `503` audio no certificado |
+| `POST /api/sesiones/{id}/pistas/{k}/fin` | La pista terminó: el servidor verifica la escucha con su reloj y desbloquea el test | `204` · `404` · `409` |
+| `POST /api/sesiones/{id}/eventos` | Telemetría del reproductor (inicio con latencia, pausas, cortes, intentos bloqueados, cambios de pestaña) | `201` · `400` · `404` · `409` · `429` (más de 1000 eventos) |
+| `GET /api/sesiones/instrumento` | Ítems de PETS, Calidez, intención, atención y PSS-4 | `200` |
+| `POST /api/sesiones/{id}/pistas/{k}/evaluacion` | Test de una voz (una vez, en orden, solo escuchada completa) | `201` · `400` · `404` · `409` |
+| `POST /api/sesiones/{id}/finalizar` | Ranking, pregunta abierta y observaciones; cierra la sesión | `200` (código `MK-…`) · `400` · `404` · `409` |
+
+## Login del panel (T2-20 · Identity + JWT)
+
+| Método y ruta | Rol | Qué hace |
+| --- | --- | --- |
+| `POST /api/auth/login` | — | `{usuario, contrasena}` → `{token, expiraUtc, usuario, rol}` (JWT de 2 h). `423` tras 5 fallos (1 min) |
+| `GET /api/auth/sesion` | Admin, Investigador | ¿Sigue vigente el token? |
+| `POST /api/auth/logout` | Admin, Investigador | Revoca todos los tokens del usuario |
+| `POST /api/auth/contrasena` | Admin, Investigador | `{actual, nueva}` → token nuevo |
+| `GET · POST /api/admin/usuarios` · `DELETE /api/admin/usuarios/{id}` | Admin | Cuentas del panel |
+| `GET /api/admin/accesos?limite=100` | Admin | Registro de accesos |
+
+Todas las rutas `/api/admin/*` exigen `Authorization: Bearer <token>` (`401` sin él, `403` si el rol no alcanza) y tienen límite por IP (`429`).
+
+## Dashboard y datos (Admin e Investigador)
+
+| Método y ruta | Qué hace |
+| --- | --- |
+| `GET /api/admin/resumen` | Indicadores del Dashboard A1 |
+| `GET /api/admin/balance` | Contrabalanceo voz × posición |
+| `GET /api/admin/cuotas` | Evaluaciones y sesiones por voz |
+| `GET /api/admin/condiciones` | Voces con su F0, certificación y estado |
+| `GET /api/admin/telemetria` · `/telemetria/{sesionId}` | Resumen por sesión y línea de tiempo |
+| `GET /api/admin/exportar.csv` | Dataset anonimizado en formato largo (columnas en el README, «Resultados (CSV)») |
+
+## Voces (D-16 · A2 y A4)
+
+| Método y ruta | Rol | Qué hace |
+| --- | --- | --- |
+| `GET /api/admin/voces` | Admin, Investigador | Voces con estado, criterios vigentes y sesiones existentes |
+| `GET /api/admin/voces/{id}/audio` | Admin, Investigador | MP3 de una voz |
+| `POST /api/admin/voces` | Admin | Multipart `archivo`, `codigo`, `genero`, `nivel?`, `f0ObjetivoHz?`, `ajustarF0`, `origen`, `nombre?` → mide, certifica y crea la voz inactiva (`201`, `409` código repetido, `422` audio inválido, `503` sin procesador) |
+| `POST /api/admin/voces/analizar` | Admin | Mide una grabación sin guardarla (A4) |
+| `PUT /api/admin/voces/conjunto` | Admin | `{orden, activas, confirmar}` → `200`, `409` (ya hay participantes: pide confirmar) o `422` |
+| `DELETE /api/admin/voces/{id}` | Admin | Solo voces inactivas que nadie escuchó (`204` o `409`) |
+
+## Voice Studio (D-15 · A5, solo Admin, límite 120/min)
+
+| Método | Ruta `/api/admin/voice-studio/…` | Qué hace |
+| --- | --- | --- |
+| GET · PUT | `conexion` | Ver o guardar la URL del túnel de Colab |
+| GET | `estado` | ¿Responde? Voces y latencia |
+| GET · POST | `voces` | Listar · subir audio o video con su tramo → `job_id` |
+| GET · DELETE | `voces/{id}/muestra` · `voces/{id}` | Escuchar la muestra · borrar la voz |
+| POST | `sintesis` | `{vozId, texto, idioma, semilla, velocidad}` → `job_id` |
+| GET | `trabajos/{id}` | Avance |
+| GET | `audios/{id}` · `audios/{id}/meta` | WAV generado · metadatos |
+
+Un `401` de Colab se devuelve como `502` (clave de Voice Studio incorrecta). Colab apagado o URL vieja: `503`.
+
+## Salud
+
+| Ruta | Qué responde |
+| --- | --- |
+| `GET /health` | `Healthy` si la API vive (no consulta la base, para que Neon pueda dormir) |
+| `GET /health/ready` | Estado de PostgreSQL y de los audios, sin detalles internos |

@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Makoto.Api.Migrations
 {
     [DbContext(typeof(MakotoDbContext))]
-    [Migration("20261201203653_AjustesVoiceStudio")]
-    partial class AjustesVoiceStudio
+    [Migration("20261206171745_ModeloInicial")]
+    partial class ModeloInicial
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -25,34 +25,34 @@ namespace Makoto.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Makoto.Api.Models.Administrador", b =>
+            modelBuilder.Entity("Makoto.Api.Models.AccesoAdmin", b =>
                 {
-                    b.Property<int>("Id")
+                    b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
+                        .HasColumnType("bigint")
                         .HasColumnName("id");
 
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
-                    b.Property<DateTime?>("BloqueadoHastaUtc")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("bloqueado_hasta_utc");
-
-                    b.Property<int>("IntentosFallidos")
-                        .HasColumnType("integer")
-                        .HasColumnName("intentos_fallidos");
-
-                    b.Property<string>("PasswordHash")
-                        .IsRequired()
+                    b.Property<string>("Detalle")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
-                        .HasColumnName("password_hash");
+                        .HasColumnName("detalle");
 
-                    b.Property<string>("Rol")
+                    b.Property<string>("Evento")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("rol");
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("evento");
+
+                    b.Property<DateTime>("FechaUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha_utc");
+
+                    b.Property<string>("Ip")
+                        .HasMaxLength(45)
+                        .HasColumnType("character varying(45)")
+                        .HasColumnName("ip");
 
                     b.Property<string>("Usuario")
                         .IsRequired()
@@ -62,10 +62,9 @@ namespace Makoto.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Usuario")
-                        .IsUnique();
+                    b.HasIndex("FechaUtc");
 
-                    b.ToTable("administradores", (string)null);
+                    b.ToTable("accesos_admin", (string)null);
                 });
 
             modelBuilder.Entity("Makoto.Api.Models.Ajuste", b =>
@@ -90,17 +89,51 @@ namespace Makoto.Api.Migrations
                     b.ToTable("ajustes", (string)null);
                 });
 
+            modelBuilder.Entity("Makoto.Api.Models.AudioVoz", b =>
+                {
+                    b.Property<int>("CondicionVocalId")
+                        .HasColumnType("integer")
+                        .HasColumnName("condicion_vocal_id");
+
+                    b.Property<DateTime>("CreadoUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_utc");
+
+                    b.Property<byte[]>("Mp3")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("mp3");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.HasKey("CondicionVocalId");
+
+                    b.ToTable("audios_voz", (string)null);
+                });
+
             modelBuilder.Entity("Makoto.Api.Models.CondicionVocal", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("integer")
                         .HasColumnName("id");
 
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
                     b.Property<string>("Archivo")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("archivo");
+
+                    b.Property<DateTime?>("CertificadoUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("certificado_utc");
 
                     b.Property<string>("Codigo")
                         .IsRequired()
@@ -118,7 +151,7 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("numeric(5,1)")
                         .HasColumnName("f0_medido_hz");
 
-                    b.Property<decimal>("F0ObjetivoHz")
+                    b.Property<decimal?>("F0ObjetivoHz")
                         .HasPrecision(5, 1)
                         .HasColumnType("numeric(5,1)")
                         .HasColumnName("f0_objetivo_hz");
@@ -129,11 +162,35 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("genero");
 
+                    b.Property<decimal?>("IntensidadDb")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("intensidad_db");
+
                     b.Property<string>("Nivel")
-                        .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("nivel");
+
+                    b.Property<string>("Nombre")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("observaciones");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer")
+                        .HasColumnName("orden");
+
+                    b.Property<string>("Origen")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("origen");
 
                     b.Property<string>("Sha256")
                         .HasMaxLength(64)
@@ -150,62 +207,82 @@ namespace Makoto.Api.Migrations
                     b.HasIndex("Codigo")
                         .IsUnique();
 
+                    b.HasIndex("Activa", "Orden");
+
                     b.ToTable("condiciones_vocales", (string)null);
 
                     b.HasData(
                         new
                         {
                             Id = 1,
+                            Activa = true,
                             Archivo = "f_grave.mp3",
                             Codigo = "F_GRAVE",
                             F0ObjetivoHz = 175m,
                             Genero = "Femenino",
-                            Nivel = "Grave"
+                            Nivel = "Grave",
+                            Orden = 1,
+                            Origen = "Azure"
                         },
                         new
                         {
                             Id = 2,
+                            Activa = true,
                             Archivo = "f_neutra.mp3",
                             Codigo = "F_NEUTRA",
                             F0ObjetivoHz = 210m,
                             Genero = "Femenino",
-                            Nivel = "Neutra"
+                            Nivel = "Neutra",
+                            Orden = 2,
+                            Origen = "Azure"
                         },
                         new
                         {
                             Id = 3,
+                            Activa = true,
                             Archivo = "f_aguda.mp3",
                             Codigo = "F_AGUDA",
                             F0ObjetivoHz = 255m,
                             Genero = "Femenino",
-                            Nivel = "Aguda"
+                            Nivel = "Aguda",
+                            Orden = 3,
+                            Origen = "Azure"
                         },
                         new
                         {
                             Id = 4,
+                            Activa = true,
                             Archivo = "m_grave.mp3",
                             Codigo = "M_GRAVE",
                             F0ObjetivoHz = 100m,
                             Genero = "Masculino",
-                            Nivel = "Grave"
+                            Nivel = "Grave",
+                            Orden = 4,
+                            Origen = "Azure"
                         },
                         new
                         {
                             Id = 5,
+                            Activa = true,
                             Archivo = "m_neutra.mp3",
                             Codigo = "M_NEUTRA",
                             F0ObjetivoHz = 118m,
                             Genero = "Masculino",
-                            Nivel = "Neutra"
+                            Nivel = "Neutra",
+                            Orden = 5,
+                            Origen = "Azure"
                         },
                         new
                         {
                             Id = 6,
+                            Activa = true,
                             Archivo = "m_aguda.mp3",
                             Codigo = "M_AGUDA",
                             F0ObjetivoHz = 138m,
                             Genero = "Masculino",
-                            Nivel = "Aguda"
+                            Nivel = "Aguda",
+                            Orden = 6,
+                            Origen = "Azure"
                         });
                 });
 
@@ -214,6 +291,11 @@ namespace Makoto.Api.Migrations
                     b.Property<Guid>("SesionId")
                         .HasColumnType("uuid")
                         .HasColumnName("sesion_id");
+
+                    b.Property<string>("Carrera")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("carrera");
 
                     b.Property<short>("Edad")
                         .HasColumnType("smallint")
@@ -234,6 +316,27 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("observaciones");
 
+                    b.Property<DateTime?>("PerfilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("perfil_utc");
+
+                    b.Property<string>("PreguntaAbierta")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("pregunta_abierta");
+
+                    b.PrimitiveCollection<short[]>("Pss")
+                        .HasColumnType("smallint[]")
+                        .HasColumnName("pss");
+
+                    b.Property<short?>("PssTotal")
+                        .HasColumnType("smallint")
+                        .HasColumnName("pss_total");
+
+                    b.Property<short?>("Semestre")
+                        .HasColumnType("smallint")
+                        .HasColumnName("semestre");
+
                     b.HasKey("SesionId");
 
                     b.ToTable("datos_participante", null, t =>
@@ -241,6 +344,10 @@ namespace Makoto.Api.Migrations
                             t.HasCheckConstraint("ck_datos_participante_edad", "edad BETWEEN 18 AND 99");
 
                             t.HasCheckConstraint("ck_datos_participante_experiencia", "experiencia_voz BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("ck_datos_participante_pss", "pss_total IS NULL OR pss_total BETWEEN 0 AND 16");
+
+                            t.HasCheckConstraint("ck_datos_participante_semestre", "semestre IS NULL OR semestre BETWEEN 1 AND 12");
                         });
                 });
 
@@ -604,6 +711,90 @@ namespace Makoto.Api.Migrations
                             Invertido = false,
                             Orden = 14,
                             TextoEs = "sincera"
+                        },
+                        new
+                        {
+                            Id = 15,
+                            Activo = true,
+                            Codigo = "INT_1",
+                            EscalaMax = (short)7,
+                            EscalaMin = (short)1,
+                            Instrumento = "INTENCION",
+                            Invertido = false,
+                            Orden = 15,
+                            TextoEs = "Me gustaría que este asistente me acompañara cuando tenga estrés por los estudios."
+                        },
+                        new
+                        {
+                            Id = 16,
+                            Activo = true,
+                            Codigo = "INT_2",
+                            EscalaMax = (short)7,
+                            EscalaMin = (short)1,
+                            Instrumento = "INTENCION",
+                            Invertido = false,
+                            Orden = 16,
+                            TextoEs = "Recomendaría este asistente a alguien que esté pasando por estrés académico."
+                        },
+                        new
+                        {
+                            Id = 17,
+                            Activo = true,
+                            Codigo = "ATN_1",
+                            EscalaMax = (short)100,
+                            EscalaMin = (short)0,
+                            Instrumento = "CONTROL",
+                            Invertido = false,
+                            Orden = 17,
+                            TextoEs = "Para comprobar que lees con atención, mueve esta barra hasta el final (100)."
+                        },
+                        new
+                        {
+                            Id = 18,
+                            Activo = true,
+                            Codigo = "PSS_1",
+                            EscalaMax = (short)4,
+                            EscalaMin = (short)0,
+                            Instrumento = "PSS4",
+                            Invertido = false,
+                            Orden = 18,
+                            TextoEs = "¿Te has sentido incapaz de controlar las cosas importantes de tu vida?"
+                        },
+                        new
+                        {
+                            Id = 19,
+                            Activo = true,
+                            Codigo = "PSS_2",
+                            EscalaMax = (short)4,
+                            EscalaMin = (short)0,
+                            Instrumento = "PSS4",
+                            Invertido = true,
+                            Orden = 19,
+                            TextoEs = "¿Has confiado en tu capacidad para manejar tus problemas personales?"
+                        },
+                        new
+                        {
+                            Id = 20,
+                            Activo = true,
+                            Codigo = "PSS_3",
+                            EscalaMax = (short)4,
+                            EscalaMin = (short)0,
+                            Instrumento = "PSS4",
+                            Invertido = true,
+                            Orden = 20,
+                            TextoEs = "¿Has sentido que las cosas te van bien?"
+                        },
+                        new
+                        {
+                            Id = 21,
+                            Activo = true,
+                            Codigo = "PSS_4",
+                            EscalaMax = (short)4,
+                            EscalaMin = (short)0,
+                            Instrumento = "PSS4",
+                            Invertido = false,
+                            Orden = 21,
+                            TextoEs = "¿Has sentido que las dificultades se acumulan tanto que no puedes superarlas?"
                         });
                 });
 
@@ -702,6 +893,252 @@ namespace Makoto.Api.Migrations
                     b.ToTable("sesiones_experimentales", (string)null);
                 });
 
+            modelBuilder.Entity("Makoto.Api.Models.UsuarioAdmin", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AccessFailedCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("access_failed_count");
+
+                    b.Property<string>("ConcurrencyStamp")
+                        .IsConcurrencyToken()
+                        .HasColumnType("text")
+                        .HasColumnName("concurrency_stamp");
+
+                    b.Property<DateTime>("CreadoUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_utc");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("email");
+
+                    b.Property<bool>("EmailConfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("email_confirmed");
+
+                    b.Property<bool>("LockoutEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("lockout_enabled");
+
+                    b.Property<DateTimeOffset?>("LockoutEnd")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lockout_end");
+
+                    b.Property<string>("NormalizedEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("normalized_email");
+
+                    b.Property<string>("NormalizedUserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("normalized_user_name");
+
+                    b.Property<string>("PasswordHash")
+                        .HasColumnType("text")
+                        .HasColumnName("password_hash");
+
+                    b.Property<string>("PhoneNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("phone_number");
+
+                    b.Property<bool>("PhoneNumberConfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("phone_number_confirmed");
+
+                    b.Property<string>("SecurityStamp")
+                        .HasColumnType("text")
+                        .HasColumnName("security_stamp");
+
+                    b.Property<bool>("TwoFactorEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("two_factor_enabled");
+
+                    b.Property<string>("UserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("user_name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedEmail")
+                        .HasDatabaseName("EmailIndex");
+
+                    b.HasIndex("NormalizedUserName")
+                        .IsUnique()
+                        .HasDatabaseName("UserNameIndex");
+
+                    b.ToTable("identity_usuarios", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ConcurrencyStamp")
+                        .IsConcurrencyToken()
+                        .HasColumnType("text")
+                        .HasColumnName("concurrency_stamp");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NormalizedName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("normalized_name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("RoleNameIndex");
+
+                    b.ToTable("identity_roles", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ClaimType")
+                        .HasColumnType("text")
+                        .HasColumnName("claim_type");
+
+                    b.Property<string>("ClaimValue")
+                        .HasColumnType("text")
+                        .HasColumnName("claim_value");
+
+                    b.Property<string>("RoleId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoleId");
+
+                    b.ToTable("identity_roles_claims", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<string>", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ClaimType")
+                        .HasColumnType("text")
+                        .HasColumnName("claim_type");
+
+                    b.Property<string>("ClaimValue")
+                        .HasColumnType("text")
+                        .HasColumnName("claim_value");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("identity_usuarios_claims", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<string>", b =>
+                {
+                    b.Property<string>("LoginProvider")
+                        .HasColumnType("text")
+                        .HasColumnName("login_provider");
+
+                    b.Property<string>("ProviderKey")
+                        .HasColumnType("text")
+                        .HasColumnName("provider_key");
+
+                    b.Property<string>("ProviderDisplayName")
+                        .HasColumnType("text")
+                        .HasColumnName("provider_display_name");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("LoginProvider", "ProviderKey");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("identity_usuarios_logins", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserRole<string>", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("RoleId")
+                        .HasColumnType("text")
+                        .HasColumnName("role_id");
+
+                    b.HasKey("UserId", "RoleId");
+
+                    b.HasIndex("RoleId");
+
+                    b.ToTable("identity_usuarios_roles", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<string>", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("LoginProvider")
+                        .HasColumnType("text")
+                        .HasColumnName("login_provider");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Value")
+                        .HasColumnType("text")
+                        .HasColumnName("value");
+
+                    b.HasKey("UserId", "LoginProvider", "Name");
+
+                    b.ToTable("identity_usuarios_tokens", (string)null);
+                });
+
+            modelBuilder.Entity("Makoto.Api.Models.AudioVoz", b =>
+                {
+                    b.HasOne("Makoto.Api.Models.CondicionVocal", null)
+                        .WithOne("Audio")
+                        .HasForeignKey("Makoto.Api.Models.AudioVoz", "CondicionVocalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Makoto.Api.Models.DatosParticipante", b =>
                 {
                     b.HasOne("Makoto.Api.Models.SesionExperimental", "Sesion")
@@ -771,8 +1208,61 @@ namespace Makoto.Api.Migrations
                     b.Navigation("CondicionVocal");
                 });
 
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<string>", b =>
+                {
+                    b.HasOne("Makoto.Api.Models.UsuarioAdmin", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<string>", b =>
+                {
+                    b.HasOne("Makoto.Api.Models.UsuarioAdmin", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserRole<string>", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Makoto.Api.Models.UsuarioAdmin", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<string>", b =>
+                {
+                    b.HasOne("Makoto.Api.Models.UsuarioAdmin", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Makoto.Api.Models.CondicionVocal", b =>
                 {
+                    b.Navigation("Audio");
+
                     b.Navigation("Sesiones");
                 });
 

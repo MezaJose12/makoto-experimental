@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { admin } from '../../services/api.js'
 
-// T2-12 · Dashboard A1 (Figma): indicadores, «Descargar resultados (CSV)», las 4 tarjetas de acción,
+// T2-12 · Dashboard A1 (Figma): indicadores, «Descargar resultados (CSV)», las tarjetas de acción (3 desde T2-32),
 // cuotas en vivo por voz, contrabalanceo voz × posición y sesiones recientes. Se actualiza cada 30 s.
 // No muestra puntajes de PETS por voz mientras se recogen datos: así el equipo no ve resultados parciales.
 const CADA_MS = 30_000
@@ -10,11 +10,12 @@ const hora = (f) => (f ? new Date(f).toLocaleTimeString([], { hour: '2-digit', m
 const fecha = (f) => new Date(f).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
 const ESTADOS = { Iniciada: 'Iniciada', EnAudio: 'Escuchando', Completada: 'Completada', Expirada: 'Expirada' }
 
+// T2-32 (03/12): se retiró la tarjeta «Parámetros y generación» (A3). Los 6 estímulos se generaron con el
+// pipeline offline (tools/audio-pipeline) y el panel solo certifica (A2 y A4).
 const TARJETAS = [
   { n: 1, titulo: 'Voces del experimento', texto: 'Sube pistas ya sintetizadas, elige cuáles escucharán los participantes y en qué orden.', boton: 'Gestionar voces', ruta: '/admin/voces' },  // D-16: A2
-  { n: 2, titulo: 'Parámetros y generación', texto: 'Sube el guion, define voces, F0 y velocidad; sintetiza con Azure y certifica con Praat automáticamente.', boton: 'Configurar y generar' },
-  { n: 3, titulo: 'Voces personalizadas', texto: 'Sube una grabación propia; se ajusta al F0 objetivo y se normaliza para usarla en el test.', boton: 'Subir voz', ruta: '/admin/voces-personalizadas', soloAdmin: true },  // D-16 fase 2: A4
-  { n: 4, titulo: 'Voz a partir de un audio', texto: 'Genera una voz nueva a partir de un audio o video de referencia (clonación con Voice Studio).', boton: 'Abrir', ruta: '/admin/voz-desde-audio', soloAdmin: true },
+  { n: 2, titulo: 'Voces personalizadas', texto: 'Sube una grabación propia; se ajusta al F0 objetivo y se normaliza para usarla en el test.', boton: 'Subir voz', ruta: '/admin/voces-personalizadas', soloAdmin: true },  // D-16 fase 2: A4
+  { n: 3, titulo: 'Voz a partir de un audio', texto: 'Genera una voz nueva a partir de un audio o video de referencia (clonación con Voice Studio).', boton: 'Abrir', ruta: '/admin/voz-desde-audio', soloAdmin: true },
 ]
 
 async function cargarTodo(token) {

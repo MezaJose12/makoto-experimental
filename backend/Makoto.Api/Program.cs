@@ -121,7 +121,8 @@ builder.Services.AddRateLimiter(o =>
         }));
 });
 
-builder.Services.AddControllers()
+// T2-35: los errores salen como application/problem+json aunque el controlador declare [Produces("application/json")]
+builder.Services.AddControllers(o => o.Filters.Add(new Makoto.Api.Controllers.TipoProblemDetailsFilter()))
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();   // errores en formato estándar, sin detalles internos
