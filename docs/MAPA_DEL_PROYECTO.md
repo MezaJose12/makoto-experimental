@@ -228,6 +228,7 @@ Servicio independiente en Python (FastAPI :8000). Makoto lo llamará desde el se
 | `MAPA_DEL_PROYECTO.md` | Este archivo |
 | `ARQUITECTURA.md` | Arquitectura en una página: piezas, flujo, certificación, dónde vive cada cosa y cómo se trabaja | T2-36 ✅ |
 | `API.md` | Contrato REST completo (participante, login, panel, voces, Voice Studio, salud) | T2-36 ✅ |
+| `GUIA_DESPLIEGUE.md` | Guía de despliegue v0: Neon, Render, comprobaciones, publicar cambios, respaldo y errores comunes | T1-16 ✅ |
 | `VERIFICACIONES.md` | Listas de comprobación de cada revisión (movidas del README) y la de la consolidación | T2-36 ✅ |
 | `decisiones.md` | Decisiones D-01 a D-18 (intra-sujeto, instrumentos, ética, hosting, herramienta automática recortada, sin pruebas locales…), con el escenario y el guion |
 | `instrumentos.md` | PETS (10 ítems, de 0 a 100), Calidez (4 ítems, de 1 a 7), chequeos de manipulación y covariables: especificación de T2-08 |

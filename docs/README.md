@@ -3,6 +3,7 @@
 | Archivo | Contenido |
 | --- | --- |
 | `ARQUITECTURA.md` | **Empiece aquí.** Piezas, flujo de datos y dónde vive cada cosa (T2-36) |
+| `GUIA_DESPLIEGUE.md` | Desplegar Makoto desde cero en Neon + Render y operarlo durante la recolección (T1-16) |
 | `API.md` | Contrato REST completo |
 | `MAPA_DEL_PROYECTO.md` | Qué hace cada carpeta y archivo, a qué tarea pertenece y su estado. Se actualiza con cada tarea |
 | `decisiones.md` | Decisiones D-01 a D-18, con el escenario y el guion definitivos |

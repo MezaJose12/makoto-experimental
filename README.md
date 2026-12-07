@@ -9,6 +9,7 @@ Aplicación para evaluar cómo el género y la frecuencia fundamental (F0) de la
 | Documento | Para qué |
 | --- | --- |
 | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | **Empiece aquí.** Piezas, flujo de datos y dónde vive cada cosa, en una página |
+| [docs/GUIA_DESPLIEGUE.md](docs/GUIA_DESPLIEGUE.md) | Despliegue desde cero, paso a paso, y operación durante la recolección |
 | [docs/API.md](docs/API.md) | Contrato REST completo |
 | [docs/MAPA_DEL_PROYECTO.md](docs/MAPA_DEL_PROYECTO.md) | Cada archivo: qué hace, a qué tarea pertenece y su estado |
 | [docs/decisiones.md](docs/decisiones.md) | Decisiones D-01 a D-18 |
