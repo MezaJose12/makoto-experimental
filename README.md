@@ -211,6 +211,17 @@ Ningún F0 cae en la banda ambigua de 145–165 Hz.
 
 `dotnet test Makoto.slnx` no necesita base de datos: conversión de la cadena de conexión, catálogo 2 × 3, cuadrado latino y Asignador, instrumentos, CSV, seguridad del panel (401/403), telemetría y reglas de las voces. `pytest -q tests` en `tools/audio-pipeline` prueba la síntesis, la certificación y `procesar.py` con Praat real. Dependencias vulnerables: `dotnet list package --vulnerable --include-transitive`.
 
+## Versiones congeladas (T2-13)
+
+`demo-50` marca el commit que se presenta en el hito del 50 % (08/12). Desde ese tag no se agregan funciones; solo correcciones con `fix(T2-XX)`.
+
+```powershell
+git tag -a demo-50 -m "Hito 50 %: regresión E2E aprobada en Render el 06/12"
+git push origin demo-50
+```
+
+Para volver a desplegar esa versión exacta: Render → Manual Deploy → «Deploy a specific commit» y elija el commit del tag (`git rev-list -n 1 demo-50`).
+
 ## Ubicación del repositorio (T2-33)
 
 El repo vive en `C:\dev\makoto-experimental`, **fuera de OneDrive**: la sincronización bloqueaba `bin`, `obj`, `node_modules` y `.pytest_cache`. Para moverlo desde otra carpeta (con OneDrive en pausa y VS Code cerrado):

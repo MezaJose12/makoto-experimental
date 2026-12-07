@@ -11,6 +11,21 @@ Listas de comprobación que acompañaron cada revisión técnica. Se movieron aq
 - [ ] `tools\verificar.ps1` en verde (sin Docker).
 - [ ] `docs/ARQUITECTURA.md` y `docs/API.md` describen el sistema desplegado.
 
+## Verificación de T2-09 (regresión E2E en Render, 06/12)
+
+Después de la migración única (T2-34), con la base de `producción` vacía. Una sesión en celular y otra en PC.
+
+- [x] `/health/ready` → `postgresql` y `audios` en `Healthy`.
+- [x] `/?codigo=<código>` → bienvenida; sin código o con uno falso → mensaje de código incorrecto (`403`).
+- [x] Consentimiento → perfil y PSS-4 → no se puede escuchar nada antes de guardar el perfil.
+- [x] 6 voces: cada audio suena completo, no se puede adelantar ni saltar; el test se habilita solo al terminar la pista.
+- [x] Recargar la página a mitad → retoma en la misma voz.
+- [x] Control de atención en la voz del medio.
+- [x] Ranking + pregunta abierta → código `MK-…` y recurso de Bienestar Estudiantil.
+- [x] Dashboard: «Participantes completos» sube a 2 y el balance voz × posición muestra dos filas distintas del cuadrado latino.
+- [x] CSV: 12 filas (2 sesiones × 6 voces) con perfil, PETS, Calidez y telemetría.
+- [x] Panel: crear la cuenta Investigador del tutor; con ella el CSV se descarga y las acciones de Admin aparecen bloqueadas.
+
 ## Verificación de REV-TEC 01
 
 - [ ] `docker compose up --build` levanta `postgres` y `backend` sin errores.
