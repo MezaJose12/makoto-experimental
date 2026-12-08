@@ -16,7 +16,10 @@ namespace Makoto.Api.Services.VocesIA;
 //   SHA-256). Ninguna voz generada entra al estudio sin certificar (D-19).
 // ─────────────────────────────────────────────────────────────────────────────
 
-public sealed record VozIA(string Id, string Nombre, string? Genero, string? Descripcion, IReadOnlyList<string>? Idiomas = null);
+/// <summary>Categoria (ElevenLabs): premade = predeterminada (funciona con el plan gratuito); professional, generated,
+/// cloned… = biblioteca o propias (la biblioteca exige plan de pago por la API).</summary>
+public sealed record VozIA(string Id, string Nombre, string? Genero, string? Descripcion, IReadOnlyList<string>? Idiomas = null,
+                           string? Categoria = null);
 /// <summary>D-19: colección de voces del proveedor (ElevenLabs → «Colecciones» en Mis Voces).</summary>
 public sealed record ColeccionIA(string Id, string Nombre);
 public sealed record ModeloIA(string Id, string Nombre);
@@ -38,6 +41,8 @@ public interface IProveedorVoz
     /// <summary>Voces de la cuenta. coleccion: id de una colección; idioma: código ISO 639-1 (p. ej. «es»).</summary>
     Task<IReadOnlyList<VozIA>> VocesAsync(string? coleccion, string? idioma, CancellationToken ct);
     Task<IReadOnlyList<ColeccionIA>> ColeccionesAsync(CancellationToken ct);
+    /// <summary>Plan de la cuenta («free», «starter»…) o null si el proveedor no lo informa o la clave no puede leerlo.</summary>
+    Task<string?> PlanAsync(CancellationToken ct);
     Task<IReadOnlyList<ModeloIA>> ModelosAsync(CancellationToken ct);
     Task<AudioIA> GenerarAsync(SolicitudVozIA solicitud, CancellationToken ct);
 }
@@ -49,6 +54,11 @@ internal static class ErroresProveedor
     {
         var cuerpo = await r.Content.ReadAsStringAsync(ct);
         var detalle = ExtraerMensaje(cuerpo);
+        // ElevenLabs: las voces de la biblioteca (Explorar) no se pueden usar por la API con el plan gratuito
+        if (detalle.Contains("library voices", StringComparison.OrdinalIgnoreCase))
+            return new($"{proveedor}: esta voz es de la biblioteca (Explorar) y el plan gratuito no permite usarla por la API. " +
+                       "Elija una voz predeterminada de ElevenLabs (categoría «premade»), use Google AI Studio o pase a un plan de pago.",
+                       StatusCodes.Status402PaymentRequired);
         return r.StatusCode switch
         {
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
@@ -131,9 +141,19 @@ public sealed class ElevenLabsProveedor(IHttpClientFactory clientes, IConfigurat
             Texto(v?["voice_id"]) ?? "",
             Texto(v?["name"]) ?? "",
             Etiqueta("gender"),
-            string.Join(" · ", new[] { Etiqueta("age"), Etiqueta("descriptive") ?? Etiqueta("description"), Texto(v?["category"]) }
+            string.Join(" · ", new[] { Etiqueta("age"), Etiqueta("descriptive") ?? Etiqueta("description") }
                 .Where(x => !string.IsNullOrWhiteSpace(x))),
-            idiomas);
+            idiomas,
+            Texto(v?["category"]));
+    }
+
+    public async Task<string?> PlanAsync(CancellationToken ct)
+    {
+        // Requiere el permiso «User: read» en la clave; sin él, el panel no adivina el plan
+        using var r = await Cliente().GetAsync("v1/user/subscription", ct);
+        if (!r.IsSuccessStatusCode) return null;
+        var json = await r.Content.ReadFromJsonAsync<JsonObject>(ct);
+        return Texto(json?["tier"]);
     }
 
     public async Task<IReadOnlyList<ColeccionIA>> ColeccionesAsync(CancellationToken ct)
@@ -217,6 +237,7 @@ public sealed class GeminiProveedor(IHttpClientFactory clientes, IConfiguration 
     // Las voces prediseñadas son multilingües (hablan español); Gemini no tiene colecciones
     public Task<IReadOnlyList<VozIA>> VocesAsync(string? coleccion, string? idioma, CancellationToken ct) => Task.FromResult(Predisenadas);
     public Task<IReadOnlyList<ColeccionIA>> ColeccionesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ColeccionIA>>([]);
+    public Task<string?> PlanAsync(CancellationToken ct) => Task.FromResult<string?>(null);
 
     public Task<IReadOnlyList<ModeloIA>> ModelosAsync(CancellationToken ct)
     {

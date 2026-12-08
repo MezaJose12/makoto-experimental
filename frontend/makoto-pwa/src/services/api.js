@@ -177,6 +177,7 @@ export const generacion = {
     return request(`/api/admin/generacion/${proveedor}/voces${q ? `?${q}` : ''}`, conClave(token))
   },
   colecciones: (token, proveedor) => request(`/api/admin/generacion/${proveedor}/colecciones`, conClave(token)),
+  plan: (token, proveedor) => request(`/api/admin/generacion/${proveedor}/plan`, conClave(token)),
   modelos: (token, proveedor) => request(`/api/admin/generacion/${proveedor}/modelos`, conClave(token)),
   // Devuelve { blob, modelo }: el audio de la toma (MP3 o WAV) para escucharlo y, si se elige, certificarlo
   generar: async (token, proveedor, datos) => {

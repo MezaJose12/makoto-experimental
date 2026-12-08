@@ -84,6 +84,9 @@ public sealed record AnalisisVozResponse(
 
 public sealed record ProveedorVozResponse(string Id, string Nombre, bool Configurado);
 
+/// <summary>Plan de la cuenta del proveedor; null si no se pudo leer.</summary>
+public sealed record PlanProveedorResponse(string? Plan);
+
 /// <summary>Una toma del guion. Estabilidad, similitud, velocidad y semilla: ElevenLabs. Estilo: Gemini.</summary>
 public sealed record GenerarVozRequest(
     [Required, StringLength(100, MinimumLength = 1)] string VozId,

@@ -200,7 +200,7 @@ Ningún F0 cae en la banda ambigua de 145–165 Hz.
 Panel → Dashboard → **«Generar voz con IA»** (`/admin/generar-voz`, solo Admin):
 
 1. **Claves (una vez):** Render → Environment → `ElevenLabs__ApiKey` (elevenlabs.io → Developers → API Keys, con permiso de *Text to Speech* y *Voices: read*) y `GoogleAI__ApiKey` (aistudio.google.com → Get API key) → *Save, rebuild and deploy*. Sin clave, el proveedor aparece «sin clave».
-2. **Proveedor, voz y modelo.** ElevenLabs lista las voces de «Mis Voces», con filtro por **colección** y por **idioma** (por defecto español; muestra el acento verificado, p. ej. «es · latin american»). Para usar una voz de «Explorar», agréguela antes a «Mis Voces» o a una colección. Gemini muestra sus 30 voces prediseñadas, todas multilingües (se escuchan en aistudio.google.com → Generate speech). Ajustes: ElevenLabs → estabilidad, similitud, velocidad y semilla; Gemini → estilo de la lectura en lenguaje natural.
+2. **Proveedor, voz y modelo.** ElevenLabs lista las voces de «Mis Voces», con filtro por **colección** y por **idioma** (por defecto español; muestra el acento verificado, p. ej. «es · latin american»). Para usar una voz de «Explorar», agréguela antes a «Mis Voces» o a una colección. El filtro **«Voces que se pueden usar»** oculta (sin borrar) las de la biblioteca cuando la cuenta es gratuita: con plan gratuito solo funcionan por API las predeterminadas («premade»); con un plan de pago se ven todas. El plan se lee de ElevenLabs si la clave tiene el permiso *User: read*. Gemini muestra sus 30 voces prediseñadas, todas multilingües (se escuchan en aistudio.google.com → Generate speech). Ajustes: ElevenLabs → estabilidad, similitud, velocidad y semilla; Gemini → estilo de la lectura en lenguaje natural.
 3. **Generar toma:** el guion del estudio se envía al proveedor y vuelve el audio para escucharlo. Genere varias y compárelas (hasta 8; se pierden al salir). Cada toma gasta saldo (≈ 560 caracteres).
 4. **Usar esta toma → Analizar con Praat → F0 objetivo de la celda → Certificar y agregar.** Queda inactiva en «Voces» (origen ElevenLabs o Google AI Studio); actívela allí.
 
@@ -325,6 +325,7 @@ powershell -ExecutionPolicy Bypass -File tools\verificar.ps1
 
 | Síntoma | Causa y solución |
 | --- | --- |
+| ElevenLabs: «Free users cannot use library voices via the API» (402) | La voz viene de la biblioteca (Explorar). Con el plan gratuito solo se usan por API las voces predeterminadas (categoría «premade»). Opciones: elegir una predeterminada, usar Google AI Studio o un plan de pago (Starter o superior) |
 | «Generar voz con IA»: «rechazó la clave» (502) | La clave de Render está mal o sin permisos. ElevenLabs: la clave necesita *Text to Speech* y *Voices: read*. Gemini: genere otra en AI Studio. Cámbiela en Render y despliegue |
 | «Generar voz con IA»: «sin saldo o se superó la cuota» (429) | Se acabaron los créditos del plan o el límite por minuto del proveedor. Espere o use el otro proveedor |
 | Gemini: «respondió sin audio» o «no aceptó la solicitud» | Google cambió el nombre del modelo. Ponga el vigente en `GoogleAI__ModelosTts` (ai.google.dev → Speech generation) y despliegue |

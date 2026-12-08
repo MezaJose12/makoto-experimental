@@ -29,6 +29,12 @@ public class GeneracionController(IEnumerable<IProveedorVoz> proveedores, ILogge
     public Task<IActionResult> Voces(string proveedor, [FromQuery] string? coleccion, [FromQuery] string? idioma, CancellationToken ct) =>
         Ejecutar(proveedor, async p => Ok(await p.VocesAsync(Limpiar(coleccion, 64), Limpiar(idioma, 8), ct)));
 
+    /// <summary>D-19: plan de la cuenta del proveedor (ElevenLabs: «free», «starter»…), para avisar qué voces funcionan.</summary>
+    [HttpGet("{proveedor}/plan")]
+    [ProducesResponseType<PlanProveedorResponse>(StatusCodes.Status200OK)]
+    public Task<IActionResult> Plan(string proveedor, CancellationToken ct) =>
+        Ejecutar(proveedor, async p => Ok(new PlanProveedorResponse(await p.PlanAsync(ct))));
+
     [HttpGet("{proveedor}/colecciones")]
     [ProducesResponseType<IReadOnlyList<ColeccionIA>>(StatusCodes.Status200OK)]
     public Task<IActionResult> Colecciones(string proveedor, CancellationToken ct) =>

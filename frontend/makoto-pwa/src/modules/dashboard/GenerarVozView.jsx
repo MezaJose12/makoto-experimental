@@ -15,6 +15,10 @@ const ESTILO_GEMINI = 'Habla en español latinoamericano neutro, con tono cálid
 const MAX_TOMAS = 8
 // D-19: idiomas para filtrar las voces de ElevenLabs (código ISO 639-1 que entiende su API)
 const IDIOMAS = [['es', 'Español'], ['', 'Todos los idiomas'], ['en', 'Inglés'], ['pt', 'Portugués']]
+// D-19: con el plan gratuito de ElevenLabs solo las voces predeterminadas («premade») se pueden usar por la API;
+// las de la biblioteca exigen un plan de pago. El filtro no borra nada: solo oculta las que fallarían.
+const DISPONIBILIDAD = [['todas', 'Todas mis voces'], ['gratis', 'Solo las que funcionan con el plan gratuito']]
+const esPredeterminada = (v) => v.categoria === 'premade'
 const GENERO = { female: 'Femenino', male: 'Masculino', femenino: 'Femenino', masculino: 'Masculino' }
 const mensaje = (e) => {
   if (e?.status === 401) return 'La sesión venció. Vuelva a iniciar sesión.'
@@ -41,6 +45,7 @@ export default function GenerarVozView() {
   const [voces, setVoces] = useState(null)
   const [coleccion, setColeccion] = useState('')
   const [idioma, setIdioma] = useState('es')
+  const [disponibilidad, setDisponibilidad] = useState(null)   // null = según el plan de la cuenta
   const [vozId, setVozId] = useState('')
   const [modelo, setModelo] = useState('')
   const [texto, setTexto] = useState(GUION)
@@ -71,8 +76,9 @@ export default function GenerarVozView() {
   useEffect(() => {
     if (!actual?.configurado || cargado) return
     let vivo = true
-    Promise.all([generacion.modelos(token, proveedor), generacion.colecciones(token, proveedor).catch(() => [])])
-      .then(([m, c]) => vivo && setCatalogo((x) => ({ ...x, [proveedor]: { modelos: m, colecciones: c } })))
+    Promise.all([generacion.modelos(token, proveedor), generacion.colecciones(token, proveedor).catch(() => []),
+      generacion.plan(token, proveedor).catch(() => ({ plan: null }))])
+      .then(([m, c, p]) => vivo && setCatalogo((x) => ({ ...x, [proveedor]: { modelos: m, colecciones: c, plan: p.plan } })))
       .catch((e) => vivo && (e?.status === 401 ? salir() : setError(mensaje(e))))
     return () => { vivo = false }
   }, [token, proveedor, actual?.configurado, cargado, salir])
@@ -92,12 +98,16 @@ export default function GenerarVozView() {
 
   const modelos = catalogo[proveedor]?.modelos ?? []
   const colecciones = catalogo[proveedor]?.colecciones ?? []
+  const plan = catalogo[proveedor]?.plan ?? null
+  // Por defecto: con plan gratuito se muestran solo las que funcionan; con plan de pago (o desconocido), todas
+  const filtroDisponibilidad = disponibilidad ?? (plan === 'free' ? 'gratis' : 'todas')
   const modeloElegido = modelos.some((m) => m.id === modelo) ? modelo : (modelos[0]?.id ?? '')
   function elegirProveedor(id) { setProveedor(id); setVoces(null); setVozId(''); setModelo(''); setColeccion(''); setError('') }
   function cambiarFiltro(set) { return (e) => { set(e.target.value); setVoces(null); setVozId('') } }
 
   const voz = voces?.find((v) => v.id === vozId)
-  const visibles = voces?.filter((v) => !filtro || `${v.nombre} ${v.descripcion ?? ''} ${v.genero ?? ''} ${(v.idiomas ?? []).join(' ')}`
+  const visibles = voces?.filter((v) => proveedor !== 'elevenlabs' || filtroDisponibilidad === 'todas' || esPredeterminada(v))
+    .filter((v) => !filtro || `${v.nombre} ${v.descripcion ?? ''} ${v.genero ?? ''} ${(v.idiomas ?? []).join(' ')}`
     .toLowerCase().includes(filtro.toLowerCase())) ?? []
 
   async function generar(e) {
@@ -173,6 +183,15 @@ export default function GenerarVozView() {
                   </select>
                 </label>
               )}
+              <label className="vs-bloque" htmlFor="disponibilidad">Voces que se pueden usar
+                <select id="disponibilidad" className="vs-campo" value={filtroDisponibilidad}
+                  onChange={(e) => { setDisponibilidad(e.target.value); setVozId('') }} aria-describedby="plan-ayuda">
+                  {DISPONIBILIDAD.map(([v, e]) => <option key={v} value={v}>{e}</option>)}
+                </select>
+                <span id="plan-ayuda" className="nota">
+                  {plan ? `Plan de la cuenta: ${plan}. ` : ''}Con el plan gratuito solo funcionan las predeterminadas de ElevenLabs; las de la biblioteca necesitan un plan de pago.
+                </span>
+              </label>
               <label className="vs-bloque" htmlFor="idioma">Idioma
                 <select id="idioma" className="vs-campo" value={idioma} onChange={cambiarFiltro(setIdioma)}>
                   {IDIOMAS.map(([v, e]) => <option key={v || 'todos'} value={v}>{e}</option>)}
@@ -193,10 +212,13 @@ export default function GenerarVozView() {
                 <option value="">{!voces ? 'Cargando…' : visibles.length ? 'Elija una voz…' : 'Sin voces con este filtro'}</option>
                 {visibles.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.nombre}{v.genero ? ` · ${v.genero}` : ''}{v.idiomas?.length ? ` · ${v.idiomas.join(', ')}` : ''}{v.descripcion ? ` · ${v.descripcion}` : ''}
+                    {v.nombre}{proveedor === 'elevenlabs' ? (esPredeterminada(v) ? ' · predeterminada' : ' · biblioteca (plan de pago)') : ''}{v.genero ? ` · ${v.genero}` : ''}{v.idiomas?.length ? ` · ${v.idiomas.join(', ')}` : ''}{v.descripcion ? ` · ${v.descripcion}` : ''}
                   </option>
                 ))}
               </select>
+              {voces && visibles.length === 0 && (
+                <span className="nota" role="status">Ninguna voz cumple los filtros. Las predeterminadas suelen no estar verificadas en español: pruebe con «Todos los idiomas».</span>
+              )}
             </label>
             <label className="vs-bloque" htmlFor="modelo">Modelo
               <select id="modelo" className="vs-campo" value={modeloElegido} onChange={(e) => setModelo(e.target.value)}>
