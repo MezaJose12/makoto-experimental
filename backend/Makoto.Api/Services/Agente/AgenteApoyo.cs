@@ -94,15 +94,17 @@ public sealed class AgenteApoyo(MakotoDbContext db, AjustesAgente ajustes, IMode
     }
 
     /// <summary>Un turno: filtra, pregunta a Gemini (con el historial guardado) y prepara el texto de respuesta.</summary>
-    public async Task<(string Texto, bool Crisis, bool RiesgoEntrada)> ResponderAsync(ConversacionAgente c, string mensaje, CancellationToken ct)
+    public Task<(string Texto, bool Crisis, bool RiesgoEntrada)> ResponderAsync(ConversacionAgente c, string mensaje, CancellationToken ct) =>
+        ResponderAsync(c.Mensajes.OrderBy(m => m.CreadoUtc).ThenBy(m => m.Id)
+            .Select(m => new TurnoConversacion(m.Rol == RolMensaje.Participante, m.Texto)).ToList(), mensaje, ct);
+
+    /// <summary>D-25 · Mismo turno con el historial en memoria (lo usa el ensayo del panel, que no guarda nada).</summary>
+    public async Task<(string Texto, bool Crisis, bool RiesgoEntrada)> ResponderAsync(IReadOnlyList<TurnoConversacion> anteriores, string mensaje, CancellationToken ct)
     {
         if (FiltroCrisis.HayRiesgo(mensaje))
             return (FiltroCrisis.MensajeCrisis(ajustes.ContactoAyuda), true, true);
 
-        var historial = c.Mensajes.OrderBy(m => m.CreadoUtc).ThenBy(m => m.Id)
-            .Select(m => new TurnoConversacion(m.Rol == RolMensaje.Participante, m.Texto))
-            .Append(new TurnoConversacion(true, mensaje))
-            .ToList();
+        var historial = anteriores.Append(new TurnoConversacion(true, mensaje)).ToList();
         var texto = await modelo.ResponderAsync(InstruccionSistema(ajustes.Nombre, ajustes.ContactoAyuda), historial, ct);
         var crisis = texto.Contains(FiltroCrisis.MarcaModelo, StringComparison.OrdinalIgnoreCase);
         texto = Limpiar(texto.Replace(FiltroCrisis.MarcaModelo, "", StringComparison.OrdinalIgnoreCase));

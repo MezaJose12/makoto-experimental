@@ -20,7 +20,8 @@ namespace Makoto.Api.Controllers;
 [AdminAutenticado(Roles = Roles.Lectura)]
 [EnableRateLimiting("admin")]
 public class AgenteAdminController(MakotoDbContext db, AjustesAgente ajustes, IEnumerable<IProveedorVoz> proveedores,
-                                   IModeloConversacion modelo, AgenteApoyo agente) : ControllerBase
+                                   IModeloConversacion modelo, AgenteApoyo agente, ITranscriptor transcriptor,
+                                   ILogger<AgenteAdminController> log) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<AgenteConfigResponse>(StatusCodes.Status200OK)]
@@ -92,5 +93,69 @@ public class AgenteAdminController(MakotoDbContext db, AjustesAgente ajustes, IE
         if (!await db.Conversaciones.AnyAsync(c => c.Id == id, ct)) return NotFound();
         return Ok(await db.MensajesAgente.AsNoTracking().Where(m => m.ConversacionId == id).OrderBy(m => m.CreadoUtc).ThenBy(m => m.Id)
             .Select(m => new MensajeAgenteResponse(m.Rol, m.Texto, m.Entrada, m.Riesgo, m.CreadoUtc)).ToListAsync(ct));
+    }
+
+    // ── D-25 · Ensayo provisional: el Admin conversa con el agente tal como lo verá el participante ──
+    // Funciona aunque el agente esté apagado. No crea sesión ni guarda la conversación (el historial viaja en
+    // cada solicitud). Sí gasta créditos de Gemini y ElevenLabs.
+
+    [HttpPost("ensayo")]
+    [AdminAutenticado(Roles = Roles.Admin)]
+    [EnableRateLimiting("voice-studio")]
+    [ProducesResponseType<TurnoAgenteResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Ensayo(EnsayoAgenteRequest r, CancellationToken ct)
+    {
+        var configuradas = proveedores.Where(p => p.Configurado).Select(p => p.Id).ToList();
+        var voces = await db.Condiciones.AsNoTracking()
+            .Where(c => c.AgenteVozId != null && c.AgenteProveedor != null)
+            .Select(c => new { c.Id, c.AgenteProveedor, c.AgenteVozId }).ToListAsync(ct);
+        var voz = voces.FirstOrDefault(v => v.Id == r.CondicionId) ?? voces.FirstOrDefault(v => configuradas.Contains(v.AgenteProveedor!));
+
+        string texto; bool crisis = false;
+        if (string.IsNullOrWhiteSpace(r.Mensaje))
+            texto = AgenteApoyo.Saludo;
+        else
+        {
+            if (!modelo.Configurado)
+                return Problem(title: "Falta GoogleAI__ApiKey", detail: "Agréguela en Render → Environment para que el agente responda.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            var historial = (r.Historial ?? []).Select(t => new TurnoConversacion(t.Rol == RolMensaje.Participante, t.Texto)).ToList();
+            try { (texto, crisis, _) = await agente.ResponderAsync(historial, r.Mensaje.Trim(), ct); }
+            catch (ProveedorVozException e)
+            {
+                log.LogWarning("Ensayo del agente: Gemini falló: {Error}", e.Message);
+                return Problem(title: "Gemini no respondió", detail: e.Message, statusCode: StatusCodes.Status502BadGateway);
+            }
+        }
+        var usados = string.IsNullOrWhiteSpace(r.Mensaje) ? r.TurnosUsados : r.TurnosUsados + 1;
+        var fin = crisis || usados >= ajustes.MaxTurnos;
+        if (fin && !crisis)
+            texto += " Hemos llegado al final de nuestra conversación. Gracias por compartir conmigo; cuídate mucho.";
+
+        byte[]? audio = null; string? tipo = null;
+        if (voz is not null) (audio, tipo) = await agente.SintetizarAsync(voz.AgenteProveedor!, voz.AgenteVozId!, texto, ct);
+        return Ok(new TurnoAgenteResponse(texto, audio is null ? null : Convert.ToBase64String(audio), tipo, crisis, fin,
+            Math.Max(0, ajustes.MaxTurnos - usados)));
+    }
+
+    /// <summary>Transcribe un mensaje hablado del ensayo (ElevenLabs Scribe). El audio no se guarda.</summary>
+    [HttpPost("ensayo/voz")]
+    [AdminAutenticado(Roles = Roles.Admin)]
+    [EnableRateLimiting("voice-studio")]
+    [RequestSizeLimit(6L * 1024 * 1024)]
+    public async Task<IActionResult> EnsayoVoz(IFormFile? audio, CancellationToken ct)
+    {
+        if (audio is null || audio.Length == 0 || audio.Length > 5L * 1024 * 1024)
+            return Problem(title: "Audio inválido", detail: "Grabe un mensaje de menos de un minuto.", statusCode: StatusCodes.Status400BadRequest);
+        try
+        {
+            using var ms = new MemoryStream();
+            await audio.CopyToAsync(ms, ct);
+            return Ok(new TranscripcionResponse(await transcriptor.TranscribirAsync(ms.ToArray(), audio.ContentType ?? "audio/webm", ct)));
+        }
+        catch (ProveedorVozException e)
+        {
+            return Problem(title: "No se pudo transcribir", detail: e.Message, statusCode: e.Estado);
+        }
     }
 }

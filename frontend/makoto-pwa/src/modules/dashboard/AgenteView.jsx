@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { agenteAdmin, generacion } from '../../services/api.js'
+// D-25 provisional: el mismo componente que ve el participante, con un cliente de ensayo
+import AgenteApoyo from '../experimento/AgenteApoyo.jsx'
 
 // D-25 · Pestaña «Agente» del panel: encender el agente de apoyo emocional, su nombre, límite de mensajes y
 // contacto de ayuda; y la voz de agente de cada voz del estudio (la que usará cuando sea la n.º 1 del ranking
@@ -102,6 +104,59 @@ function Conversacion({ token, id, alCerrar }) {
   )
 }
 
+// D-25 provisional · Ensayo: conversa con el agente como lo verá el participante, aunque esté apagado.
+// El historial vive aquí (no se crea sesión ni se guarda la conversación).
+function EnsayoAgente({ token, datos }) {
+  const mapeadas = datos.voces.filter((v) => v.agenteVozId)
+  const [condicionId, setCondicionId] = useState(mapeadas[0]?.id ?? '')
+  const [abierto, setAbierto] = useState(0)          // cambia la key para reiniciar el ensayo
+
+  const memoria = useRef({ historial: [], usados: 0 })   // se vacía en cada «Abrir ensayo»
+
+  const cliente = useMemo(() => {
+    const turno = async (mensaje) => {
+      const m = memoria.current
+      const r = await agenteAdmin.ensayo(token, { condicionId: condicionId === '' ? null : Number(condicionId), mensaje, historial: [...m.historial], turnosUsados: m.usados })
+      if (mensaje) { m.historial.push({ rol: 'participante', texto: mensaje }); m.usados += 1 }
+      m.historial.push({ rol: 'agente', texto: r.texto })
+      return r
+    }
+    return {
+      estado: async () => ({ disponible: true, nombre: datos.nombre, contactoAyuda: datos.contactoAyuda, maxTurnos: datos.maxTurnos }),
+      iniciar: () => turno(null),
+      mensaje: (t) => turno(t),
+      voz: async (blob) => {
+        const { texto } = await agenteAdmin.ensayoVoz(token, blob)
+        if (!texto?.trim()) throw Object.assign(new Error('No se escuchó nada. Intenta de nuevo.'), { status: 422 })
+        return { ...(await turno(texto.trim())), transcripcion: texto.trim() }
+      },
+      terminar: async () => {},
+    }
+  }, [token, condicionId, datos.nombre, datos.contactoAyuda, datos.maxTurnos])
+
+  return (
+    <section className="tarjeta ancha ensayo-agente">
+      <h2>Probar el agente <span className="etiqueta-prueba">provisional</span></h2>
+      <p className="nota">Abre el agente tal como aparece en «Gracias», aunque esté apagado. No crea sesión ni guarda la conversación,
+        pero gasta créditos de Gemini y ElevenLabs. Elija qué voz del estudio simular como n.º 1 del ranking.</p>
+      {!datos.geminiConfigurado && <p className="error" role="alert">Falta GoogleAI__ApiKey en Render: el agente no podrá responder.</p>}
+      {mapeadas.length === 0 && <p className="aviso-texto">Ninguna voz tiene voz de agente: el ensayo funcionará solo con texto. Asigne una en la tabla de abajo.</p>}
+      <div className="fila">
+        <label className="campo">Voz n.º 1 simulada
+          <select value={condicionId} onChange={(e) => { setCondicionId(e.target.value); setAbierto(0) }}>
+            {mapeadas.length === 0 && <option value="">Sin voz (solo texto)</option>}
+            {mapeadas.map((v) => <option key={v.id} value={v.id}>{v.codigo} → {v.agenteVozNombre ?? v.agenteVozId}</option>)}
+          </select>
+        </label>
+        <button type="button" className="principal" onClick={() => { memoria.current = { historial: [], usados: 0 }; setAbierto((n) => n + 1) }}>
+          {abierto ? 'Reiniciar ensayo' : 'Abrir ensayo'}
+        </button>
+      </div>
+      {abierto > 0 && <AgenteApoyo key={`${abierto}-${condicionId}`} cliente={cliente} ensayo />}
+    </section>
+  )
+}
+
 export default function AgenteView() {
   const { token, rol, salir } = useOutletContext()
   const esAdmin = rol === 'Admin'
@@ -188,6 +243,9 @@ export default function AgenteView() {
           </>
         )}
       </section>
+
+      {/* D-25 provisional: ensayo del agente */}
+      {datos && esAdmin && <EnsayoAgente token={token} datos={datos} />}
 
       {datos && (
         <section className="tarjeta ancha">

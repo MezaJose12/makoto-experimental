@@ -84,6 +84,8 @@ Panel (`/api/admin/agente`, lectura Admin e Investigador; cambios solo Admin):
 | `PUT /api/admin/agente` | `{activo, nombre, maxTurnos (1–30), contactoAyuda}` |
 | `PUT /api/admin/agente/voces/{id}` | `{proveedor: elevenlabs\|gemini\|null, vozId, vozNombre, enGrupo}` |
 | `POST /api/admin/agente/probar` | `{proveedor, vozId, texto?}` → audio del saludo |
+| `POST /api/admin/agente/ensayo` | Provisional, solo Admin, límite 120/min. `{condicionId?, mensaje?, historial: [{rol, texto}], turnosUsados}` → mismo turno que el participante (`mensaje` vacío = saludo). Funciona con el agente apagado; no guarda nada |
+| `POST /api/admin/agente/ensayo/voz` | Provisional. multipart `audio` → `{texto}` (transcripción con Scribe) |
 | `GET /api/admin/agente/conversaciones` · `/{id}` | Lista (200 últimas) y mensajes de una conversación (solo Admin) |
 
 `POST /api/admin/voces` acepta además `agenteProveedor`, `agenteVozId` y `agenteVozNombre` (los envía «Generar voz con IA»).

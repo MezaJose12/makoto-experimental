@@ -226,4 +226,14 @@ export const agenteAdmin = {
   },
   conversaciones: (token) => request('/api/admin/agente/conversaciones', conClave(token)),
   mensajes: (token, id) => request(`/api/admin/agente/conversaciones/${id}`, conClave(token)),
+  // D-25 provisional: ensayo del agente desde el panel (sin sesión; no guarda nada)
+  ensayo: (token, datos) => request('/api/admin/agente/ensayo', { method: 'POST', body: datos, ...conClave(token) }),
+  ensayoVoz: async (token, blob) => {
+    const datos = new FormData()
+    datos.append('audio', blob, `mensaje.${blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm'}`)
+    const r = await fetch(`${BASE_URL}/api/admin/agente/ensayo/voz`, { method: 'POST', body: datos, headers: autorizacion(token) })
+    const data = r.headers.get('content-type')?.includes('json') ? await r.json() : null
+    if (!r.ok) throw new ApiError(r.status, data)
+    return data
+  },
 }

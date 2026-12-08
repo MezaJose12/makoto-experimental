@@ -2,7 +2,7 @@
 // · Solo aparece si el servidor lo ofrece (agente encendido en el panel, sesión completa y voz disponible).
 // · Habla con la voz n.º 1 del ranking del participante (o una al azar del grupo), tal cual, sin PSOLA.
 // · No forma parte del estudio: la conversación es opcional y se guarda solo como texto anónimo.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { agente } from '../../services/api.js'
 
 const MAX_GRABACION_S = 60
@@ -48,7 +48,16 @@ function Avatar({ estado, bocaRef }) {
   )
 }
 
-export default function AgenteApoyo({ sesionId }) {
+// cliente: { estado, iniciar, mensaje(texto), voz(blob), terminar }. Por defecto, el de la sesión del participante;
+// el panel pasa uno de ensayo (D-25 provisional) que no usa sesión ni guarda nada.
+export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo = false }) {
+  const cliente = useMemo(() => clienteExterno ?? (sesionId ? {
+    estado: () => agente.estado(sesionId),
+    iniciar: () => agente.iniciar(sesionId),
+    mensaje: (t) => agente.mensaje(sesionId, t),
+    voz: (b) => agente.voz(sesionId, b),
+    terminar: () => agente.terminar(sesionId),
+  } : null), [clienteExterno, sesionId])
   const [info, setInfo] = useState(null)            // estado del servidor (disponible, nombre, contacto…)
   const [acepta, setAcepta] = useState(false)
   const [abierto, setAbierto] = useState(false)
@@ -74,9 +83,9 @@ export default function AgenteApoyo({ sesionId }) {
   const conVozRef = useRef(true)
 
   useEffect(() => {
-    if (!sesionId) return
-    agente.estado(sesionId).then(setInfo).catch(() => setInfo(null))
-  }, [sesionId])
+    if (!cliente) return
+    cliente.estado().then(setInfo).catch(() => setInfo(null))
+  }, [cliente])
 
   // Limpieza: detener audio, micrófono y contexto al salir
   useEffect(() => () => {
@@ -167,7 +176,7 @@ export default function AgenteApoyo({ sesionId }) {
   const empezar = async () => {
     prepararAudio()
     setAbierto(true); setEstado('pensando'); setError(null)
-    try { aplicarTurno(await agente.iniciar(sesionId)) } catch (e) { fallo(e) }
+    try { aplicarTurno(await cliente.iniciar()) } catch (e) { fallo(e) }
   }
 
   const enviar = async (e) => {
@@ -176,7 +185,7 @@ export default function AgenteApoyo({ sesionId }) {
     if (!propio || estado === 'pensando' || terminada) return
     audioRef.current?.pause()
     setTexto(''); setEstado('pensando'); setError(null)
-    try { aplicarTurno(await agente.mensaje(sesionId, propio), propio) } catch (err) { setTexto(propio); fallo(err) }
+    try { aplicarTurno(await cliente.mensaje(propio), propio) } catch (err) { setTexto(propio); fallo(err) }
   }
 
   // Micrófono: un clic empieza a grabar y otro clic envía (máx. 60 s)
@@ -203,7 +212,7 @@ export default function AgenteApoyo({ sesionId }) {
       if (blob.size < 1500) { setEstado('quieto'); setError('No se escuchó nada. Intenta de nuevo.'); return }
       setEstado('pensando')
       try {
-        const turno = await agente.voz(sesionId, blob)
+        const turno = await cliente.voz(blob)
         aplicarTurno(turno, turno.transcripcion || '(mensaje de voz)')
       } catch (err) { fallo(err) }
     }
@@ -222,7 +231,7 @@ export default function AgenteApoyo({ sesionId }) {
     audioRef.current?.pause()
     detenerGrabacion()
     setTerminada(true)
-    await agente.terminar(sesionId).catch(() => {})
+    await cliente.terminar().catch(() => {})
   }
 
   const alternarVoz = () => {
@@ -238,6 +247,7 @@ export default function AgenteApoyo({ sesionId }) {
   // ── Oferta con aviso (antes de cualquier dato) ──
   if (!abierto) return (
     <section className="tarjeta agente-oferta" aria-labelledby="agente-titulo">
+      {ensayo && <p className="aviso-prueba">Ensayo del panel: no se guarda nada (sí gasta créditos de Gemini y ElevenLabs)</p>}
       <div className="agente-cabeza">
         <Avatar estado="quieto" bocaRef={bocaRef} />
         <div>
@@ -268,6 +278,7 @@ export default function AgenteApoyo({ sesionId }) {
 
   return (
     <section className="tarjeta agente" aria-labelledby="agente-titulo">
+      {ensayo && <p className="aviso-prueba">Ensayo del panel: no se guarda nada (sí gasta créditos de Gemini y ElevenLabs)</p>}
       <div className="agente-cabeza">
         <Avatar estado={estado} bocaRef={bocaRef} />
         <div>

@@ -480,3 +480,9 @@ button.grabando:hover:not(:disabled) { background: var(--error); color: var(--su
 .agente-panel select, .agente-panel input[type="text"] { width: 100%; }
 .agente-panel .campo textarea { display: block; width: 100%; max-width: 520px; margin-top: 6px; font-weight: 400; resize: vertical;
   min-height: 72px; padding: 10px 12px; border: 1.5px solid var(--borde-fuerte); border-radius: 10px; background: var(--superficie); }
+
+/* D-25 provisional: ensayo del agente en el panel */
+.agente .aviso-prueba, .agente-oferta .aviso-prueba { margin-bottom: 14px; }
+.ensayo-agente .fila { align-items: flex-end; }
+.ensayo-agente .campo { margin-bottom: 0; min-width: 220px; flex: 1 1 260px; }
+.ensayo-agente .campo select { display: block; width: 100%; margin-top: 6px; font-weight: 400; }

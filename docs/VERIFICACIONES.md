@@ -173,6 +173,7 @@ Después de la migración única (T2-34), con la base de `producción` vacía. U
 
 - [ ] Tras la migración `AgenteConversacional`, Render arranca sin errores.
 - [ ] Panel → «Agente»: muestra Gemini y ElevenLabs «configurado». Asignar a una voz activa una voz de ElevenLabs, «Probar» suena el saludo, «Guardar».
+- [ ] «Probar el agente» (provisional) → «Abrir ensayo» con el agente apagado: aparecen el aviso, el avatar y el saludo con voz; un mensaje escrito y uno hablado reciben respuesta, y «Conversaciones» no cambia.
 - [ ] Con el agente apagado, una sesión de prueba completa no muestra la oferta en «Gracias».
 - [ ] Encendido: la oferta aparece; «Conversar» queda deshabilitado hasta marcar el aviso. El saludo suena con la voz n.º 1 del ranking y el avatar mueve la boca.
 - [ ] Mensaje escrito y mensaje hablado (micrófono, el navegador pide permiso): ambas respuestas llegan con subtítulo y voz; la conversación aparece en el panel con «Participante (voz)».
