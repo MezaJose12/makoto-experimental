@@ -4,6 +4,7 @@
 | --- | --- |
 | `ARQUITECTURA.md` | **Empiece aquí.** Piezas, flujo de datos y dónde vive cada cosa (T2-36) |
 | `GUIA_DESPLIEGUE.md` | Desplegar Makoto desde cero en Neon + Render y operarlo durante la recolección (T1-16) |
+| `MANUAL_USUARIO.md` | Manual de usuario v0: participante, panel por rol y antes de cada sesión (T1-15) |
 | `PROTOCOLO_PILOTO.md` | Protocolo del piloto: participantes, ética, guion del investigador, hoja de observación y qué se analiza (T1-17) |
 | `API.md` | Contrato REST completo |
 | `MAPA_DEL_PROYECTO.md` | Qué hace cada carpeta y archivo, a qué tarea pertenece y su estado. Se actualiza con cada tarea |

@@ -203,6 +203,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `revision/resultados.sql` | Resultados en formato largo (participante × voz): PETS-ER, PETS-UT, total, Calidez, chequeos, ranking y covariables; solo voces verificadas | T2-08 ✅ |
 | `revision/telemetria.sql` | Consultas de telemetría: resumen por sesión, pistas no válidas y línea de tiempo | T2-10 ✅ |
 | `verificar.ps1` | Reemplaza a la CI antes de cada push:<br>1. secretos;<br>2. `dotnet test`;<br>3. lint y compilación de la PWA;<br>4. `pytest`.<br>T2-35: sin Docker Compose ni imagen (sin pruebas locales, D-18) | D-14 ✅ · T2-35 |
+| `carga/carga.mjs` | Prueba de carga (Node 22): N participantes en paralelo con el flujo completo; p50, p95 y errores por endpoint. Solo contra la rama `desarrollo` de Neon | T2-21 ✅ |
 
 ## `Modulo_Extraccion/` · Voice Studio, clonación de voz (D-15, Tarjeta 3)
 
@@ -229,6 +230,7 @@ Servicio independiente en Python (FastAPI :8000). Makoto lo llamará desde el se
 | `ARQUITECTURA.md` | Arquitectura en una página: piezas, flujo, certificación, dónde vive cada cosa y cómo se trabaja | T2-36 ✅ |
 | `API.md` | Contrato REST completo (participante, login, panel, voces, Voice Studio, salud) | T2-36 ✅ |
 | `GUIA_DESPLIEGUE.md` | Guía de despliegue v0: Neon, Render, comprobaciones, publicar cambios, respaldo y errores comunes | T1-16 ✅ |
+| `MANUAL_USUARIO.md` | Manual de usuario v0: pasos del participante, panel por rol (Investigador y Admin) y preparación de cada sesión | T1-15 ✅ |
 | `PROTOCOLO_PILOTO.md` | Protocolo del piloto (5–10 estudiantes): objetivo, ética D-07, guion, entrevista, hoja de observación, manejo de datos y análisis | T1-17 ✅ |
 | `VERIFICACIONES.md` | Listas de comprobación de cada revisión (movidas del README) y la de la consolidación | T2-36 ✅ |
 | `decisiones.md` | Decisiones D-01 a D-18 (intra-sujeto, instrumentos, ética, hosting, herramienta automática recortada, sin pruebas locales…), con el escenario y el guion |

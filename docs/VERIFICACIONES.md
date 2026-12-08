@@ -11,6 +11,22 @@ Listas de comprobación que acompañaron cada revisión técnica. Se movieron aq
 - [ ] `tools\verificar.ps1` en verde (sin Docker).
 - [ ] `docs/ARQUITECTURA.md` y `docs/API.md` describen el sistema desplegado.
 
+## Verificación de T2-21 (carga y respaldo)
+
+Contra la rama `desarrollo` de Neon (README, «Prueba de carga y respaldo»). Pegue aquí la salida de `carga.mjs`.
+
+- [ ] Modo rápido, 50 participantes: 50 de 50 completas, sin errores 5xx.
+- [ ] Flujo real, 50 participantes: 50 de 50 completas; p95 de `iniciar` y `evaluacion` bajo 2 s; p95 de `audio` bajo 5 s.
+- [ ] Dashboard: los participantes simulados aparecen y el balance voz × posición queda parejo (cada fila del cuadrado latino con la misma cantidad ± 1).
+- [ ] CSV con participantes × 6 filas.
+- [ ] Rama `respaldo-carga-…` con el mismo número de sesiones.
+- [ ] Render de vuelta en `producción`: `/health/ready` en verde y el Dashboard con los datos anteriores.
+
+| Prueba | Completas | p95 iniciar | p95 evaluación | p95 audio | Errores |
+| --- | --- | --- | --- | --- | --- |
+| Rápida | | | | | |
+| Real | | | | | |
+
 ## Verificación de T2-09 (regresión E2E en Render, 06/12)
 
 Después de la migración única (T2-34), con la base de `producción` vacía. Una sesión en celular y otra en PC.

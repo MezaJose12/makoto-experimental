@@ -10,6 +10,7 @@ Aplicación para evaluar cómo el género y la frecuencia fundamental (F0) de la
 | --- | --- |
 | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | **Empiece aquí.** Piezas, flujo de datos y dónde vive cada cosa, en una página |
 | [docs/GUIA_DESPLIEGUE.md](docs/GUIA_DESPLIEGUE.md) | Despliegue desde cero, paso a paso, y operación durante la recolección |
+| [docs/MANUAL_USUARIO.md](docs/MANUAL_USUARIO.md) | Uso de Makoto para participantes, investigadores y administrador |
 | [docs/PROTOCOLO_PILOTO.md](docs/PROTOCOLO_PILOTO.md) | Cómo se hace el piloto con estudiantes y qué se analiza |
 | [docs/API.md](docs/API.md) | Contrato REST completo |
 | [docs/MAPA_DEL_PROYECTO.md](docs/MAPA_DEL_PROYECTO.md) | Cada archivo: qué hace, a qué tarea pertenece y su estado |
@@ -212,6 +213,24 @@ Ningún F0 cae en la banda ambigua de 145–165 Hz.
 ## Pruebas
 
 `dotnet test Makoto.slnx` no necesita base de datos: conversión de la cadena de conexión, catálogo 2 × 3, cuadrado latino y Asignador, instrumentos, CSV, seguridad del panel (401/403), telemetría y reglas de las voces. `pytest -q tests` en `tools/audio-pipeline` prueba la síntesis, la certificación y `procesar.py` con Praat real. Dependencias vulnerables: `dotnet list package --vulnerable --include-transitive`.
+
+## Prueba de carga y respaldo (T2-21)
+
+`tools/carga/carga.mjs` (Node 22, sin dependencias) simula N participantes en paralelo con el flujo completo y reporta, por endpoint, p50, p95, máximo y errores. **Nunca contra `producción`:** ensuciaría el Dashboard y el balance del cuadrado latino. Procedimiento:
+
+1. Neon → rama `desarrollo` → SQL Editor: `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` (queda vacía, como `producción` el 06/12).
+2. Neon → `desarrollo` → Connect → *Pooled connection* → copie la URI.
+3. Render → Environment → `DATABASE_URL` = la URI de `desarrollo` → *Save, rebuild and deploy*. En el log: migración aplicada y «6 de 6».
+4. En el PC:
+   ```powershell
+   node tools/carga/carga.mjs --url https://makoto-experimental.onrender.com --codigo <código> --n 50 --rapido   # concurrencia (~1 min)
+   node tools/carga/carga.mjs --url https://makoto-experimental.onrender.com --codigo <código> --n 50             # flujo real, 40 s por voz (~5 min)
+   ```
+   Termina con código 0 si las N sesiones se completan. En el Dashboard: N participantes y el balance voz × posición parejo.
+5. **Respaldo y restauración:** descargue el CSV y verifique que tenga N × 6 filas; cree la rama `respaldo-carga-AAAA-MM-DD` desde `desarrollo` y compruebe en su SQL Editor que `SELECT COUNT(*) FROM sesiones_experimentales;` da lo mismo.
+6. **Vuelva a poner** en Render `DATABASE_URL` = la URI de `producción` → *Save, rebuild and deploy* → `/health/ready` en verde y el Dashboard con los datos de antes.
+
+Las sesiones simuladas llevan edad 99 y carrera `CARGA-T2-21`. Resultados en `docs/VERIFICACIONES.md` («Verificación de T2-21»).
 
 ## Versiones congeladas (T2-13)
 
