@@ -257,6 +257,15 @@ git push origin demo-50
 
 Para volver a desplegar esa versión exacta: Render → Manual Deploy → «Deploy a specific commit» y elija el commit del tag (`git rev-list -n 1 demo-50`).
 
+**Rehacer `demo-50` sobre un commit nuevo** (p. ej. con el rediseño D-21). Solo después de desplegar ese commit y pasar su checklist en Render. Un tag movido no se actualiza solo en otros clones: quien ya lo tenga debe ejecutar `git fetch --tags --force`.
+
+```powershell
+git tag -d demo-50                      # borra el tag local
+git push origin :refs/tags/demo-50      # borra el tag en GitHub
+git tag -a demo-50 -m "Hito 50 %: rediseño D-21 y regresión aprobados en Render"
+git push origin demo-50
+```
+
 ## Ubicación del repositorio (T2-33)
 
 El repo vive en `C:\dev\makoto-experimental`, **fuera de OneDrive**: la sincronización bloqueaba `bin`, `obj`, `node_modules` y `.pytest_cache`. Para moverlo desde otra carpeta (con OneDrive en pausa y VS Code cerrado):
