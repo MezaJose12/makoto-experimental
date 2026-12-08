@@ -28,7 +28,8 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
     {
         var sesion = await db.Sesiones.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct);
         if (sesion is null) return (null, "no-existe");
-        if (!ajustes.Activo || !modelo.Configurado) return (sesion, "apagado");
+        if (!ajustes.Activo) return (sesion, "apagado");
+        if (!modelo.Configurado) return (sesion, "sin-gemini");
         if (sesion.Estado != EstadoSesion.Completada) return (sesion, "incompleta");
         var ventana = TimeSpan.FromHours(config.GetValue("Agente:VentanaHoras", 3.0));
         if (sesion.FinUtc is { } fin && DateTime.UtcNow - fin > ventana) return (sesion, "vencida");
@@ -50,9 +51,12 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
         var (sesion, motivo) = await SesionHabilitadaAsync(id, ct);
         if (sesion is null) return NotFound();
         var c = await db.Conversaciones.AsNoTracking().SingleOrDefaultAsync(x => x.SesionId == id, ct);
-        var hayVoz = motivo is null && await agente.ElegirVozAsync(sesion, ct) is not null;
-        return Ok(new AgenteEstadoResponse(motivo is null && hayVoz && c?.FinUtc is null, ajustes.Nombre, c is not null,
-            c?.FinUtc is not null, ajustes.MaxTurnos, c?.Turnos ?? 0, ajustes.ContactoAyuda));
+        if (motivo is null && await agente.ElegirVozAsync(sesion, ct) is null) motivo = "sin-voz";
+        if (motivo is null && c?.FinUtc is not null) motivo = "terminada";
+        // D-25: el motivo solo se muestra en sesiones de prueba (diagnóstico para el investigador)
+        return Ok(new AgenteEstadoResponse(motivo is null, ajustes.Nombre, c is not null,
+            c?.FinUtc is not null, ajustes.MaxTurnos, c?.Turnos ?? 0, ajustes.ContactoAyuda,
+            sesion.EsPrueba ? motivo : null, sesion.EsPrueba));
     }
 
     /// <summary>Empieza (o retoma) la conversación: elige la voz y devuelve el saludo hablado.</summary>

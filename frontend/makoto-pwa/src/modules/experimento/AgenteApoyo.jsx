@@ -240,7 +240,15 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
     setConVoz(!conVoz)
   }
 
-  if (!info?.disponible && !abierto) return null
+  if (!info?.disponible && !abierto) {
+    // D-25: en sesiones de prueba se explica por qué no aparece (los participantes reales no ven nada)
+    const motivos = { apagado: 'el agente está apagado en el panel (pestaña «Agente»)', 'sin-gemini': 'falta GoogleAI__ApiKey en Render',
+      'sin-voz': 'ninguna voz tiene una voz de agente con un proveedor configurado', incompleta: 'la sesión no está completa',
+      vencida: 'pasaron más de 3 h desde que terminó la sesión', terminada: 'esta conversación ya terminó' }
+    return info?.esPrueba && info.motivo
+      ? <p className="aviso-prueba">Sesión de prueba · el agente no aparece porque {motivos[info.motivo] ?? info.motivo}.</p>
+      : null
+  }
   const nombre = info?.nombre ?? 'el asistente'
   const contacto = info?.contactoAyuda
 

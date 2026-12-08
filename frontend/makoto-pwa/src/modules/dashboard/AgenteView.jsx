@@ -28,7 +28,7 @@ function FilaVoz({ voz, catalogo, esAdmin, token, alGuardar, alError }) {
       const url = URL.createObjectURL(blob)
       if (audioRef.current) { audioRef.current.src = url; await audioRef.current.play().catch(() => {}) }
       setEstado(null)
-    } catch (e) { setEstado(null); alError(e) }
+    } catch (e) { if (e?.status === 401) alError(e); else setEstado(`No se pudo probar: ${e?.message ?? 'error'}`) }
   }
 
   async function guardar() {
@@ -36,7 +36,7 @@ function FilaVoz({ voz, catalogo, esAdmin, token, alGuardar, alError }) {
     try {
       await agenteAdmin.asignarVoz(token, voz.id, { proveedor: proveedor || null, vozId: proveedor ? vozId : null, vozNombre: proveedor ? nombreVoz : null, enGrupo })
       setEstado('Guardado ✓'); alGuardar()
-    } catch (e) { setEstado(null); alError(e) }
+    } catch (e) { if (e?.status === 401) alError(e); else setEstado(`No se guardó: ${e?.message ?? 'error'}`) }
   }
 
   return (
@@ -135,7 +135,7 @@ function EnsayoAgente({ token, datos }) {
   }, [token, condicionId, datos.nombre, datos.contactoAyuda, datos.maxTurnos])
 
   return (
-    <section className="tarjeta ancha ensayo-agente">
+    <section className="tarjeta ancha ensayo-agente" id="probar-agente">
       <h2>Probar el agente <span className="etiqueta-prueba">provisional</span></h2>
       <p className="nota">Abre el agente tal como aparece en «Gracias», aunque esté apagado. No crea sesión ni guarda la conversación,
         pero gasta créditos de Gemini y ElevenLabs. Elija qué voz del estudio simular como n.º 1 del ranking.</p>
@@ -202,6 +202,14 @@ export default function AgenteView() {
   }
 
   const conVoz = datos?.voces.filter((v) => v.agenteVozId).length ?? 0
+  // D-25: por qué el agente aparece o no en «Gracias» (mismas reglas que el servidor)
+  const vocesUtiles = datos?.voces.filter((v) => v.agenteVozId && ((v.agenteProveedor === 'gemini' && datos.geminiConfigurado)
+    || (v.agenteProveedor === 'elevenlabs' && datos.elevenLabsConfigurado))).length ?? 0
+  const faltas = !datos ? [] : [
+    !datos.activo && 'está apagado: marque «Ofrecer el agente a los participantes» y pulse «Guardar»',
+    !datos.geminiConfigurado && 'falta GoogleAI__ApiKey en Render',
+    vocesUtiles === 0 && 'ninguna voz tiene una voz de agente guardada con un proveedor configurado',
+  ].filter(Boolean)
 
   return (
     <div className="pila panel agente-panel">
@@ -213,6 +221,12 @@ export default function AgenteView() {
         {error && <p role="alert" className="error">{error}</p>}
         {!datos || !form ? <p className="nota" role="status">Cargando…</p> : (
           <>
+            <div className={faltas.length ? 'agente-diagnostico falta' : 'agente-diagnostico listo'} role="status">
+              {faltas.length
+                ? <><strong>El agente NO aparecerá en «Gracias» porque:</strong><ul>{faltas.map((f) => <li key={f}>{f}.</li>)}</ul></>
+                : <strong>Listo: el agente aparece en «Gracias» a quien termine el estudio (en las 3 h siguientes).</strong>}
+              <p className="nota">En una sesión de prueba, «Gracias» muestra el motivo si no aparece. {esAdmin && <a href="#probar-agente">Probar el agente ahora ↓</a>}</p>
+            </div>
             <ul className="nota">
               <li>Texto (Gemini · {datos.modeloTexto}): {datos.geminiConfigurado ? 'configurado' : <strong className="aviso-texto">falta GoogleAI__ApiKey en Render</strong>}</li>
               <li>Voz y micrófono (ElevenLabs): {datos.elevenLabsConfigurado ? 'configurado' : <strong className="aviso-texto">falta ElevenLabs__ApiKey en Render</strong>}</li>
@@ -255,7 +269,7 @@ export default function AgenteView() {
           <table className="tabla-tarjetas">
             <thead><tr><th>Voz del estudio</th><th>Proveedor</th><th>Voz del agente</th><th>Grupo aleatorio</th><th>Acciones</th></tr></thead>
             <tbody>
-              {datos.voces.map((v) => <FilaVoz key={`${v.id}-${v.agenteVozId}-${v.agenteEnGrupo}`} voz={v} catalogo={catalogo} esAdmin={esAdmin} token={token} alGuardar={cargar} alError={alError} />)}
+              {datos.voces.map((v) => <FilaVoz key={v.id} voz={v} catalogo={catalogo} esAdmin={esAdmin} token={token} alGuardar={cargar} alError={alError} />)}
             </tbody>
           </table>
         </section>
