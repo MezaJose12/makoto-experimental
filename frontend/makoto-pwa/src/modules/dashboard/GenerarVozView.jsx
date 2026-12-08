@@ -121,7 +121,7 @@ export default function GenerarVozView() {
       const { blob, modelo: usado } = await generacion.generar(token, proveedor, datos)
       const toma = {
         id: crypto.randomUUID(), url: URL.createObjectURL(blob), blob, proveedor, proveedorNombre: actual.nombre,
-        voz: voz.nombre, genero: GENERO[voz.genero?.toLowerCase()] ?? '', modelo: usado || modeloElegido,
+        voz: voz.nombre, vozId, genero: GENERO[voz.genero?.toLowerCase()] ?? '', modelo: usado || modeloElegido,
         ajustes: proveedor === 'elevenlabs'
           ? `estabilidad ${estabilidad.toFixed(2)} · similitud ${similitud.toFixed(2)} · velocidad ${velocidad.toFixed(2)}${semilla !== '' ? ` · semilla ${semilla}` : ''}`
           : `estilo: «${estilo}»`,
@@ -292,7 +292,9 @@ export default function GenerarVozView() {
           <CertificarPista key={elegida.id} token={token} archivo={archivoDe(elegida)}
             origen={elegida.proveedor === 'gemini' ? 'Gemini' : 'ElevenLabs'}
             nombreInicial={`${elegida.proveedorNombre} · ${elegida.voz}`}
-            vozTts={`${elegida.modelo} · ${elegida.voz}`.slice(0, 100)} generoInicial={elegida.genero} />
+            vozTts={`${elegida.modelo} · ${elegida.voz}`.slice(0, 100)} generoInicial={elegida.genero}
+            // D-25: la misma voz del proveedor queda como voz del agente conversacional
+            agente={{ proveedor: elegida.proveedor, vozId: elegida.vozId, vozNombre: elegida.voz }} />
         </section>
       )}
     </div>

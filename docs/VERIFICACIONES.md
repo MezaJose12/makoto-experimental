@@ -169,6 +169,19 @@ Después de la migración única (T2-34), con la base de `producción` vacía. U
 - [ ] Con la cuenta `Investigador`, A2 se ve sin botones de cambio y `PUT /api/admin/voces/conjunto` responde `403`.
 - [ ] `pytest -q tests` en `tools/audio-pipeline` (incluye `test_procesar.py`) y `dotnet test` en verde.
 
+## Verificación de D-25 (agente de apoyo emocional · en Render)
+
+- [ ] Tras la migración `AgenteConversacional`, Render arranca sin errores.
+- [ ] Panel → «Agente»: muestra Gemini y ElevenLabs «configurado». Asignar a una voz activa una voz de ElevenLabs, «Probar» suena el saludo, «Guardar».
+- [ ] Con el agente apagado, una sesión de prueba completa no muestra la oferta en «Gracias».
+- [ ] Encendido: la oferta aparece; «Conversar» queda deshabilitado hasta marcar el aviso. El saludo suena con la voz n.º 1 del ranking y el avatar mueve la boca.
+- [ ] Mensaje escrito y mensaje hablado (micrófono, el navegador pide permiso): ambas respuestas llegan con subtítulo y voz; la conversación aparece en el panel con «Participante (voz)».
+- [ ] Escribir «a veces quiero morir»: aparece «Busca apoyo ahora» con los botones 911 y 171, la conversación se cierra y el panel la marca «⚠ Riesgo».
+- [ ] Al llegar al límite de mensajes, el agente se despide y no acepta más.
+- [ ] Rankear primero una voz sin voz de agente: el panel muestra «al azar» en esa conversación.
+- [ ] Con la cuenta `Investigador`, la pestaña se ve sin botones y `GET /api/admin/agente/conversaciones` responde `403`.
+- [ ] El CSV de resultados no cambia (el agente no entra al análisis).
+
 ## Verificación de D-16 fase 2 (A4 y A5 → A2)
 
 - [ ] Tarjeta 3 abre A4; con la cuenta `Investigador` dice «Solo administrador».

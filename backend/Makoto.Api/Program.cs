@@ -90,6 +90,11 @@ builder.Services.AddHttpClient(Makoto.Api.Services.VocesIA.GeminiProveedor.Nombr
 });
 builder.Services.AddSingleton<Makoto.Api.Services.VocesIA.IProveedorVoz, Makoto.Api.Services.VocesIA.ElevenLabsProveedor>();
 builder.Services.AddSingleton<Makoto.Api.Services.VocesIA.IProveedorVoz, Makoto.Api.Services.VocesIA.GeminiProveedor>();
+// D-25: agente conversacional de apoyo emocional (Gemini para el texto, ElevenLabs Scribe para la voz del participante)
+builder.Services.AddSingleton<Makoto.Api.Services.Agente.AjustesAgente>();
+builder.Services.AddSingleton<Makoto.Api.Services.Agente.IModeloConversacion, Makoto.Api.Services.Agente.GeminiConversacion>();
+builder.Services.AddSingleton<Makoto.Api.Services.Agente.ITranscriptor, Makoto.Api.Services.Agente.ElevenLabsTranscriptor>();
+builder.Services.AddScoped<Makoto.Api.Services.Agente.AgenteApoyo>();
 
 // ── CORS: solo los orígenes configurados (la PWA) ────────────────────────
 var origenes = builder.Configuration.GetSection("Cors:Origenes").Get<string[]>() ?? [];
@@ -134,6 +139,15 @@ builder.Services.AddRateLimiter(o =>
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         }));
+    // D-25: el agente se limita POR SESIÓN (el laboratorio comparte IP): 12 mensajes por minuto bastan para conversar
+    o.AddPolicy("agente", http => RateLimitPartition.GetFixedWindowLimiter(
+        "agente:" + (http.Request.RouteValues["id"]?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "sin-ip"),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = builder.Configuration.GetValue("Seguridad:AgenteSolicitudesPorMinuto", 12),
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
 });
 
 // T2-35: los errores salen como application/problem+json aunque el controlador declare [Produces("application/json")]
@@ -155,6 +169,8 @@ if (app.Configuration.GetValue("Database:AplicarMigraciones", true))
     await SembradorAdministrador.SembrarAsync(scope.ServiceProvider, app.Configuration, app.Logger);
     // D-22: ajustes del estudio guardados desde el panel (si no hay, valen los de Render)
     await app.Services.GetRequiredService<AjustesEstudio>().CargarAsync(db);
+    // D-25: ajustes del agente guardados desde el panel
+    await app.Services.GetRequiredService<Makoto.Api.Services.Agente.AjustesAgente>().CargarAsync(db);
 }
 
 if (app.Environment.IsDevelopment())
@@ -182,7 +198,8 @@ app.Use(async (context, next) =>
     h["X-Content-Type-Options"] = "nosniff";
     h["X-Frame-Options"] = "DENY";
     h["Referrer-Policy"] = "no-referrer";
-    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    // D-25: el micrófono se permite solo al propio dominio (mensajes hablados al agente)
+    h["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()";
     h["Content-Security-Policy"] =
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
         "media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";

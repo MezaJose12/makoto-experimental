@@ -138,6 +138,10 @@ public class VocesController(MakotoDbContext db, IConfiguration config, Procesad
                 Sha256 = certificada ? r.Sha256 : null,
                 VozTts = string.IsNullOrWhiteSpace(form.VozTts) ? null : form.VozTts.Trim(),
                 Origen = form.Origen,
+                // D-25: voz del agente heredada del proveedor de IA (se puede cambiar en la pestaña «Agente»)
+                AgenteProveedor = string.IsNullOrWhiteSpace(form.AgenteVozId) ? null : form.AgenteProveedor,
+                AgenteVozId = string.IsNullOrWhiteSpace(form.AgenteProveedor) || string.IsNullOrWhiteSpace(form.AgenteVozId) ? null : form.AgenteVozId.Trim(),
+                AgenteVozNombre = string.IsNullOrWhiteSpace(form.AgenteVozId) ? null : form.AgenteVozNombre?.Trim(),
                 Activa = false,                 // nunca entra al test sin que el administrador la active
                 Orden = (await db.Condiciones.MaxAsync(c => (int?)c.Orden, ct) ?? 0) + 1,
                 Observaciones = certificada ? null : string.Join(" ", observaciones),

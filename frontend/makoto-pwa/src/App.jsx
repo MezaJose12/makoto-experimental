@@ -10,6 +10,7 @@ import VocesView from './modules/dashboard/VocesView.jsx'
 import VocesPersonalizadasView from './modules/dashboard/VocesPersonalizadasView.jsx'
 import EstudioView from './modules/dashboard/EstudioView.jsx'
 import GenerarVozView from './modules/dashboard/GenerarVozView.jsx'
+import AgenteView from './modules/dashboard/AgenteView.jsx'   // D-25
 
 export default function App() {
   return (
@@ -43,6 +44,8 @@ export default function App() {
             <Route path="estudio" element={<EstudioView />} />
             {/* D-19: voces con ElevenLabs y Google AI Studio (Tarjeta 2) */}
             <Route path="generar-voz" element={<GenerarVozView />} />
+            {/* D-25: agente de apoyo emocional (configuración y voces) */}
+            <Route path="agente" element={<AgenteView />} />
           </Route>
           {/* D-21: página 404 con salida (heurística: ayudar a recuperarse) */}
           <Route path="*" element={

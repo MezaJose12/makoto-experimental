@@ -68,6 +68,8 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `VoiceStudioController.cs` | `/api/admin/voice-studio/*`: puente entre el panel y Voice Studio (Colab). Guarda y prueba la URL del túnel, lista, sube (≤ 100 MB, con tramo), escucha y borra voces, sintetiza, avance de trabajos, WAV y metadatos. Reenvía con `VoiceStudio:ApiKey` (solo en el servidor); traduce el 401 de Colab a 502 y la caída a 503. Límite propio de 120/min | D-15 ✅ |
 | `TipoProblemDetailsFilter.cs` | Filtro global: los errores (ProblemDetails, incluidos los 400 de validación) salen como `application/problem+json` aunque el controlador declare `[Produces("application/json")]` | T2-35 ✅ |
 | `VocesController.cs` | `/api/admin/voces`: A2. Lista con estado (certificada, duración fuera de rango…), escuchar el MP3, subir y certificar una pista (≤ 50 MB, `procesar.py`), guardar orden base y voces activas (confirmación si ya hay sesiones; duraciones ±1 s), eliminar voces sin uso y **analizar** una grabación sin guardarla (A4). Lectura Admin e Investigador; cambios solo Admin | D-16 fases 1 y 2 ✅ |
+| `AgenteController.cs`, `AgenteAdminController.cs` | D-25: agente de apoyo emocional para el participante (`/api/sesiones/{id}/agente/…`) y su configuración en el panel (`/api/admin/agente`) | D-25 ✅ |
+| `../Services/Agente/` | D-25: `AgenteApoyo` (voz, prompt, turno), `FiltroCrisis`, `GeminiConversacion` (Interactions API), `ElevenLabsTranscriptor` (Scribe), `AjustesAgente`; modelos `ConversacionAgente` y `MensajeAgente` (solo texto) | D-25 ✅ |
 
 ### `Data/` · acceso a datos (EF Core)
 
@@ -168,6 +170,8 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `src/modules/dashboard/EstudioView.jsx` | D-22: pantalla «Estudio y QR»: códigos del estudio y de prueba, meta, enlaces y QR (librería `qrcode`, se carga solo en esta pantalla) | D-22 ✅ |
 | `src/modules/dashboard/DetalleSesion.jsx` | D-23: línea de tiempo de la telemetría de una sesión, en un diálogo desde «Sesiones recientes» | D-23 ✅ |
 | `src/modules/dashboard/GenerarVozView.jsx` | D-19: Tarjeta 2 «Generar voz con IA»: proveedor, voz, modelo y ajustes, tomas para comparar y certificación con `CertificarPista` | D-19 ✅ |
+| `src/modules/experimento/AgenteApoyo.jsx` | D-25: oferta con aviso en «Gracias» y conversación con el agente: avatar SVG con boca según la amplitud (Web Audio), subtítulos, texto y micrófono (MediaRecorder), panel de crisis | D-25 ✅ |
+| `src/modules/dashboard/AgenteView.jsx` | D-25: pestaña «Agente»: ajustes, voz de agente por voz del estudio (probar y guardar) y conversaciones | D-25 ✅ |
 | `src/modules/test/TestView.jsx` | Marcador de posición de la ruta `/test` (el Test vive ahora dentro del flujo del Experimento) | 🧊 |
 | `src/modules/experimento/BienvenidaView.jsx` | D-17: raíz del sitio. Presenta el estudio, botón «Participar» (conserva `?codigo=`) y enlace discreto al panel | D-17 ✅ |
 | `src/modules/experimento/PerfilParticipante.jsx` | D-17: perfil anónimo al inicio (edad, sexo, carrera, semestre, experiencia) y PSS-4 | D-17 ✅ |

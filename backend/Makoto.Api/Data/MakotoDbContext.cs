@@ -26,6 +26,9 @@ public class MakotoDbContext(DbContextOptions<MakotoDbContext> options) : Identi
     public DbSet<Ajuste> Ajustes => Set<Ajuste>();
     // D-16: MP3 certificados de cada voz (el disco de Render no persiste entre despliegues)
     public DbSet<AudioVoz> AudiosVoz => Set<AudioVoz>();
+    // D-25: agente conversacional de apoyo emocional (después del estudio)
+    public DbSet<ConversacionAgente> Conversaciones => Set<ConversacionAgente>();
+    public DbSet<MensajeAgente> MensajesAgente => Set<MensajeAgente>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {

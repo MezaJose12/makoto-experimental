@@ -38,3 +38,4 @@ services:
         sync: false
       - key: GoogleAI__ApiKey
         sync: false
+      # D-25: el agente de apoyo emocional usa las mismas claves; sus ajustes se cambian desde el panel («Agente»)

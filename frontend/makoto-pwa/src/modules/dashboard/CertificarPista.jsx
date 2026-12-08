@@ -18,7 +18,7 @@ const mensaje = (e) => {
 const codigoDesde = (texto) => texto.replace(/\.[^.]+$/, '').normalize('NFD').replace(/[̀-ͯ]/g, '')
   .toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20)
 
-export default function CertificarPista({ token, archivo, origen, nombreInicial = '', vozTts, generoInicial = '', alTerminar }) {
+export default function CertificarPista({ token, archivo, origen, nombreInicial = '', vozTts, generoInicial = '', agente, alTerminar }) {
   const [nombre, setNombre] = useState(nombreInicial)
   const [codigo, setCodigo] = useState(codigoDesde(nombreInicial || archivo.name))
   const [genero, setGenero] = useState(generoInicial)
@@ -67,6 +67,12 @@ export default function CertificarPista({ token, archivo, origen, nombreInicial 
     if (f0Objetivo) { datos.append('f0ObjetivoHz', String(f0Objetivo)); datos.append('ajustarF0', 'true') }
     datos.append('origen', origen)
     if (vozTts) datos.append('vozTts', vozTts.slice(0, 100))
+    // D-25: voz del agente heredada de la toma (ElevenLabs o Gemini)
+    if (agente?.proveedor && agente.vozId) {
+      datos.append('agenteProveedor', agente.proveedor)
+      datos.append('agenteVozId', agente.vozId.slice(0, 100))
+      if (agente.vozNombre) datos.append('agenteVozNombre', agente.vozNombre.slice(0, 100))
+    }
     try {
       const r = await api.subir(token, datos, (p) => vivo.current && setAvance(p >= 100 ? 'certificar' : p))
       if (vivo.current) { setResultado(r); alTerminar?.(r) }

@@ -23,6 +23,11 @@ public class CondicionVocalConfiguration : IEntityTypeConfiguration<CondicionVoc
         // D-16: voces dinámicas
         b.Property(c => c.Nombre).HasMaxLength(80);
         b.Property(c => c.Origen).HasMaxLength(20).IsRequired();
+        // D-25: voz del agente conversacional
+        b.Property(c => c.AgenteProveedor).HasMaxLength(20);
+        b.Property(c => c.AgenteVozId).HasMaxLength(100);
+        b.Property(c => c.AgenteVozNombre).HasMaxLength(100);
+        b.Property(c => c.AgenteEnGrupo).HasDefaultValue(false);
         b.Property(c => c.IntensidadDb).HasPrecision(5, 2);
         b.Property(c => c.Observaciones).HasMaxLength(500);
         b.HasIndex(c => new { c.Activa, c.Orden });

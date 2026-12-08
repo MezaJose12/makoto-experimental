@@ -31,6 +31,8 @@ export default function PanelAdmin() {
           <NavLink to="/admin" end>Dashboard</NavLink>
           <NavLink to="/admin/voces">Voces</NavLink>
           <NavLink to="/admin/estudio">Estudio</NavLink>
+          {/* D-25 */}
+          <NavLink to="/admin/agente">Agente</NavLink>
           <NavLink to="/admin/cuenta">Cuenta</NavLink>
         </nav>
         <div className="sesion-admin">

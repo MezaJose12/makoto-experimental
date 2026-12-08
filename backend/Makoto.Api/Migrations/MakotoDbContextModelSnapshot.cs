@@ -122,6 +122,27 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("activa");
 
+                    b.Property<bool>("AgenteEnGrupo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("agente_en_grupo");
+
+                    b.Property<string>("AgenteProveedor")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("agente_proveedor");
+
+                    b.Property<string>("AgenteVozId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("agente_voz_id");
+
+                    b.Property<string>("AgenteVozNombre")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("agente_voz_nombre");
+
                     b.Property<string>("Archivo")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -281,6 +302,61 @@ namespace Makoto.Api.Migrations
                             Orden = 6,
                             Origen = "Azure"
                         });
+                });
+
+            modelBuilder.Entity("Makoto.Api.Models.ConversacionAgente", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CondicionVocalId")
+                        .HasColumnType("integer")
+                        .HasColumnName("condicion_vocal_id");
+
+                    b.Property<bool>("Crisis")
+                        .HasColumnType("boolean")
+                        .HasColumnName("crisis");
+
+                    b.Property<DateTime?>("FinUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fin_utc");
+
+                    b.Property<DateTime>("InicioUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("inicio_utc");
+
+                    b.Property<string>("MotivoVoz")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("motivo_voz");
+
+                    b.Property<string>("Proveedor")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("proveedor");
+
+                    b.Property<Guid>("SesionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sesion_id");
+
+                    b.Property<int>("Turnos")
+                        .HasColumnType("integer")
+                        .HasColumnName("turnos");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CondicionVocalId");
+
+                    b.HasIndex("SesionId")
+                        .IsUnique();
+
+                    b.ToTable("conversaciones_agente", (string)null);
                 });
 
             modelBuilder.Entity("Makoto.Api.Models.DatosParticipante", b =>
@@ -795,6 +871,52 @@ namespace Makoto.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Makoto.Api.Models.MensajeAgente", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("ConversacionId")
+                        .HasColumnType("integer")
+                        .HasColumnName("conversacion_id");
+
+                    b.Property<DateTime>("CreadoUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_utc");
+
+                    b.Property<string>("Entrada")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("entrada");
+
+                    b.Property<bool>("Riesgo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("riesgo");
+
+                    b.Property<string>("Rol")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("rol");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("texto");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversacionId", "CreadoUtc");
+
+                    b.ToTable("mensajes_agente", (string)null);
+                });
+
             modelBuilder.Entity("Makoto.Api.Models.RespuestaItem", b =>
                 {
                     b.Property<Guid>("EvaluacionId")
@@ -1142,6 +1264,24 @@ namespace Makoto.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Makoto.Api.Models.ConversacionAgente", b =>
+                {
+                    b.HasOne("Makoto.Api.Models.CondicionVocal", "CondicionVocal")
+                        .WithMany()
+                        .HasForeignKey("CondicionVocalId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Makoto.Api.Models.SesionExperimental", "Sesion")
+                        .WithMany()
+                        .HasForeignKey("SesionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CondicionVocal");
+
+                    b.Navigation("Sesion");
+                });
+
             modelBuilder.Entity("Makoto.Api.Models.DatosParticipante", b =>
                 {
                     b.HasOne("Makoto.Api.Models.SesionExperimental", "Sesion")
@@ -1179,6 +1319,17 @@ namespace Makoto.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Sesion");
+                });
+
+            modelBuilder.Entity("Makoto.Api.Models.MensajeAgente", b =>
+                {
+                    b.HasOne("Makoto.Api.Models.ConversacionAgente", "Conversacion")
+                        .WithMany("Mensajes")
+                        .HasForeignKey("ConversacionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Conversacion");
                 });
 
             modelBuilder.Entity("Makoto.Api.Models.RespuestaItem", b =>
@@ -1267,6 +1418,11 @@ namespace Makoto.Api.Migrations
                     b.Navigation("Audio");
 
                     b.Navigation("Sesiones");
+                });
+
+            modelBuilder.Entity("Makoto.Api.Models.ConversacionAgente", b =>
+                {
+                    b.Navigation("Mensajes");
                 });
 
             modelBuilder.Entity("Makoto.Api.Models.Evaluacion", b =>

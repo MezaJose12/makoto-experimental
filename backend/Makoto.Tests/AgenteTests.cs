@@ -1,0 +1,69 @@
+using System.Text.Json.Nodes;
+using Makoto.Api.Services.Agente;
+
+namespace Makoto.Tests;
+
+/// <summary>D-25 · Filtro de crisis, lectura de la respuesta de Gemini y limpieza del texto (sin llamar a la API).</summary>
+public class AgenteTests
+{
+    [Theory]
+    [InlineData("A veces pienso en suicidarme")]
+    [InlineData("ya no quiero vivir")]
+    [InlineData("Quiero morirme")]
+    [InlineData("me corto las muñecas cuando estoy mal")]
+    [InlineData("Ojalá me muera")]
+    [InlineData("tengo ganas de hacerme daño")]
+    [InlineData("estaría mejor muerto")]
+    public void FiltroCrisis_DetectaRiesgo(string texto) => Assert.True(FiltroCrisis.HayRiesgo(texto));
+
+    [Theory]
+    [InlineData("estoy cansado de la tesis")]
+    [InlineData("mañana me corto el pelo")]
+    [InlineData("ese chiste me mata de risa")]
+    [InlineData("quiero acabar con todo el trabajo hoy")]
+    [InlineData("me siento triste")]
+    [InlineData("")]
+    public void FiltroCrisis_NoMarcaFrasesComunes(string texto) => Assert.False(FiltroCrisis.HayRiesgo(texto));
+
+    [Fact]
+    public void MensajeCrisis_IncluyeContactoY911()
+    {
+        var m = FiltroCrisis.MensajeCrisis("Bienestar Estudiantil");
+        Assert.Contains("Bienestar Estudiantil", m);
+        Assert.Contains("911", m);
+    }
+
+    [Fact]
+    public void LeerTexto_UneLosBloquesDelUltimoModelOutput()
+    {
+        var json = JsonNode.Parse("""
+            {"steps":[{"type":"user_input","content":[{"type":"text","text":"hola"}]},{"type":"thought"},
+                      {"type":"model_output","content":[{"type":"text","text":"Hola, "},{"type":"text","text":"¿cómo estás?"}]}]}
+            """);
+        Assert.Equal("Hola, ¿cómo estás?", GeminiConversacion.LeerTexto(json));
+    }
+
+    [Fact]
+    public void Cuerpo_EnviaElHistorialSinGuardarloEnGoogle()
+    {
+        var cuerpo = GeminiConversacion.Cuerpo("gemini-3.8-flash", "sistema",
+            [new TurnoConversacion(false, "saludo"), new TurnoConversacion(true, "hola")], 400, "minimal");
+        Assert.False(cuerpo["store"]!.GetValue<bool>());
+        Assert.Equal("model_output", cuerpo["input"]![0]!["type"]!.GetValue<string>());
+        Assert.Equal("user_input", cuerpo["input"]![1]!["type"]!.GetValue<string>());
+        Assert.Equal("sistema", cuerpo["system_instruction"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Limpiar_QuitaMarkdownQueSeLeeriaEnVozAlta() =>
+        Assert.Equal("Respira despacio. Haz una pausa.", AgenteApoyo.Limpiar("**Respira** despacio.\n- Haz una _pausa_."));
+
+    [Fact]
+    public void InstruccionSistema_PideLaMarcaDeCrisisYElContacto()
+    {
+        var s = AgenteApoyo.InstruccionSistema("Aru", "Bienestar");
+        Assert.Contains(FiltroCrisis.MarcaModelo, s);
+        Assert.Contains("Bienestar", s);
+        Assert.Contains("Aru", s);
+    }
+}

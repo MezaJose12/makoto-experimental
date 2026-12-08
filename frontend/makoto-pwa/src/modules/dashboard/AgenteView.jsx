@@ -1,0 +1,232 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useOutletContext } from 'react-router-dom'
+import { agenteAdmin, generacion } from '../../services/api.js'
+
+// D-25 · Pestaña «Agente» del panel: encender el agente de apoyo emocional, su nombre, límite de mensajes y
+// contacto de ayuda; y la voz de agente de cada voz del estudio (la que usará cuando sea la n.º 1 del ranking
+// del participante). Las voces generadas con IA (D-19) ya traen su voz; a las demás se les asigna una parecida.
+// Investigador: solo ve la configuración. Admin: cambia, prueba voces y lee conversaciones.
+
+const PROVEEDORES = [{ id: '', nombre: 'Sin voz de agente' }, { id: 'elevenlabs', nombre: 'ElevenLabs' }, { id: 'gemini', nombre: 'Google AI Studio (Gemini)' }]
+
+function FilaVoz({ voz, catalogo, esAdmin, token, alGuardar, alError }) {
+  const [proveedor, setProveedor] = useState(voz.agenteProveedor ?? '')
+  const [vozId, setVozId] = useState(voz.agenteVozId ?? '')
+  const [enGrupo, setEnGrupo] = useState(voz.agenteEnGrupo)
+  const [estado, setEstado] = useState(null)
+  const audioRef = useRef(null)
+  const opciones = catalogo[proveedor] ?? []
+  const nombreVoz = opciones.find((o) => o.id === vozId)?.nombre ?? voz.agenteVozNombre ?? vozId
+  const cambiado = proveedor !== (voz.agenteProveedor ?? '') || vozId !== (voz.agenteVozId ?? '') || enGrupo !== voz.agenteEnGrupo
+
+  async function probar() {
+    setEstado('Generando…')
+    try {
+      const blob = await agenteAdmin.probar(token, { proveedor, vozId })
+      const url = URL.createObjectURL(blob)
+      if (audioRef.current) { audioRef.current.src = url; await audioRef.current.play().catch(() => {}) }
+      setEstado(null)
+    } catch (e) { setEstado(null); alError(e) }
+  }
+
+  async function guardar() {
+    setEstado('Guardando…')
+    try {
+      await agenteAdmin.asignarVoz(token, voz.id, { proveedor: proveedor || null, vozId: proveedor ? vozId : null, vozNombre: proveedor ? nombreVoz : null, enGrupo })
+      setEstado('Guardado ✓'); alGuardar()
+    } catch (e) { setEstado(null); alError(e) }
+  }
+
+  return (
+    <tr>
+      <td data-label="Voz del estudio"><strong>{voz.codigo}</strong>{voz.nombre && <><br /><span className="nota">{voz.nombre}</span></>}
+        <br /><span className="nota">{voz.origen}{voz.activa ? ' · activa' : ''}{voz.certificada ? '' : ' · sin certificar'}</span></td>
+      <td data-label="Proveedor">
+        <label className="solo-lector" htmlFor={`prov-${voz.id}`}>Proveedor de la voz del agente para {voz.codigo}</label>
+        <select id={`prov-${voz.id}`} value={proveedor} disabled={!esAdmin} onChange={(e) => { setProveedor(e.target.value); setVozId('') }}>
+          {PROVEEDORES.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+        </select>
+      </td>
+      <td data-label="Voz del agente">
+        {proveedor ? (
+          <>
+            <label className="solo-lector" htmlFor={`voz-${voz.id}`}>Voz del agente para {voz.codigo}</label>
+            <select id={`voz-${voz.id}`} value={vozId} disabled={!esAdmin} onChange={(e) => setVozId(e.target.value)}>
+              <option value="">— Elegir —</option>
+              {vozId && !opciones.some((o) => o.id === vozId) && <option value={vozId}>{nombreVoz}</option>}
+              {opciones.map((o) => <option key={o.id} value={o.id}>{o.nombre}{o.genero ? ` · ${o.genero}` : ''}{o.descripcion ? ` · ${o.descripcion}` : ''}</option>)}
+            </select>
+          </>
+        ) : <span className="nota">No habla como agente</span>}
+      </td>
+      <td data-label="Grupo aleatorio">
+        <label className="check"><input type="checkbox" checked={enGrupo} disabled={!esAdmin || !proveedor}
+          onChange={(e) => setEnGrupo(e.target.checked)} /><span>En el grupo</span></label>
+      </td>
+      <td data-label="Acciones">
+        {esAdmin && (
+          <div className="vs-acciones">
+            <button type="button" className="secundario chico" disabled={!proveedor || !vozId || estado === 'Generando…'} onClick={probar}>Probar</button>
+            <button type="button" className="chico" disabled={!cambiado || (proveedor && !vozId) || estado === 'Guardando…'} onClick={guardar}>Guardar</button>
+          </div>
+        )}
+        <audio ref={audioRef} hidden />
+        {estado && <span className="nota" role="status">{estado}</span>}
+      </td>
+    </tr>
+  )
+}
+
+function Conversacion({ token, id, alCerrar }) {
+  const [mensajes, setMensajes] = useState(null)
+  const dialogo = useRef(null)
+  useEffect(() => {
+    dialogo.current?.showModal()
+    agenteAdmin.mensajes(token, id).then(setMensajes).catch(() => setMensajes([]))
+  }, [token, id])
+  return (
+    <dialog ref={dialogo} className="dialogo dialogo-ancho" onClose={alCerrar} aria-labelledby="conv-titulo">
+      <h2 id="conv-titulo">Conversación #{id}</h2>
+      {!mensajes ? <p className="nota" role="status">Cargando…</p> : (
+        <ol className="agente-mensajes">
+          {mensajes.map((m, i) => (
+            <li key={i} className={`burbuja ${m.rol === 'participante' ? 'burbuja-yo' : 'burbuja-agente'}`}>
+              <span className="nota">{m.rol === 'participante' ? `Participante${m.entrada === 'voz' ? ' (voz)' : ''}` : 'Agente'}
+                {m.riesgo ? ' · ⚠ riesgo' : ''} · {new Date(m.creadoUtc).toLocaleTimeString()}</span><br />{m.texto}
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="fila"><button className="secundario" onClick={() => dialogo.current?.close()}>Cerrar</button></div>
+    </dialog>
+  )
+}
+
+export default function AgenteView() {
+  const { token, rol, salir } = useOutletContext()
+  const esAdmin = rol === 'Admin'
+  const [datos, setDatos] = useState(null)
+  const [form, setForm] = useState(null)
+  const [catalogo, setCatalogo] = useState({})
+  const [conversaciones, setConversaciones] = useState(null)
+  const [abierta, setAbierta] = useState(null)
+  const [mensaje, setMensaje] = useState(null)
+  const [error, setError] = useState(null)
+
+  const alError = useCallback((e) => (e?.status === 401 ? salir() : setError(e?.message ?? 'Error')), [salir])
+
+  const cargar = useCallback(() => {
+    agenteAdmin.obtener(token).then((d) => {
+      setDatos(d)
+      setForm((f) => f ?? { activo: d.activo, nombre: d.nombre, maxTurnos: d.maxTurnos, contactoAyuda: d.contactoAyuda })
+    }).catch(alError)
+  }, [token, alError])
+
+  useEffect(() => { cargar() }, [cargar])
+
+  // Catálogo de voces de cada proveedor (solo Admin: la lista sale de la cuenta con la clave de Render)
+  useEffect(() => {
+    if (!esAdmin) return
+    for (const p of ['elevenlabs', 'gemini'])
+      generacion.voces(token, p).then((v) => setCatalogo((c) => ({ ...c, [p]: v }))).catch(() => setCatalogo((c) => ({ ...c, [p]: [] })))
+    agenteAdmin.conversaciones(token).then(setConversaciones).catch(() => setConversaciones([]))
+  }, [token, esAdmin])
+
+  const errores = form && {
+    nombre: form.nombre.trim().length >= 2 && form.nombre.trim().length <= 30 ? null : 'De 2 a 30 caracteres.',
+    maxTurnos: Number.isInteger(form.maxTurnos) && form.maxTurnos >= 1 && form.maxTurnos <= 30 ? null : 'De 1 a 30.',
+    contactoAyuda: form.contactoAyuda.trim().length >= 10 ? null : 'Escriba a quién acudir (mínimo 10 caracteres).',
+  }
+  const valido = errores && !Object.values(errores).some(Boolean)
+
+  async function guardar(e) {
+    e.preventDefault()
+    if (!valido) return
+    setError(null); setMensaje(null)
+    try { setDatos(await agenteAdmin.guardar(token, form)); setMensaje('Guardado.') } catch (err) { alError(err) }
+  }
+
+  const conVoz = datos?.voces.filter((v) => v.agenteVozId).length ?? 0
+
+  return (
+    <div className="pila panel agente-panel">
+      <section className="tarjeta ancha">
+        <p className="nota"><Link to="/admin">← Dashboard</Link></p>
+        <h1>Agente de apoyo emocional</h1>
+        <p className="nota">Aparece en la pantalla de «Gracias», después de completar el estudio, y no forma parte del análisis.
+          Habla con la voz n.º 1 del ranking de cada participante; si esa voz no tiene voz de agente, usa una al azar del grupo.</p>
+        {error && <p role="alert" className="error">{error}</p>}
+        {!datos || !form ? <p className="nota" role="status">Cargando…</p> : (
+          <>
+            <ul className="nota">
+              <li>Texto (Gemini · {datos.modeloTexto}): {datos.geminiConfigurado ? 'configurado' : <strong className="aviso-texto">falta GoogleAI__ApiKey en Render</strong>}</li>
+              <li>Voz y micrófono (ElevenLabs): {datos.elevenLabsConfigurado ? 'configurado' : <strong className="aviso-texto">falta ElevenLabs__ApiKey en Render</strong>}</li>
+              <li>Voces con voz de agente: <strong>{conVoz}</strong> de {datos.voces.length}{conVoz === 0 && <span className="aviso-texto"> · asigne al menos una para que el agente aparezca</span>}</li>
+              <li>Conversaciones: {datos.conversaciones}{datos.conversacionesCrisis > 0 && <strong className="aviso-texto"> · {datos.conversacionesCrisis} con señal de riesgo</strong>}</li>
+            </ul>
+            <form onSubmit={guardar} className="form-estudio" noValidate>
+              <label className="check">
+                <input type="checkbox" checked={form.activo} disabled={!esAdmin} onChange={(e) => setForm((f) => ({ ...f, activo: e.target.checked }))} />
+                <span><strong>Ofrecer el agente a los participantes</strong><br />
+                  <span className="nota">Enciéndalo solo con la aprobación del tutor (aviso, protocolo de crisis y uso de Google y ElevenLabs).</span></span>
+              </label>
+              {[['nombre', 'Nombre del agente', 'Cómo se presenta (p. ej. «Aru»).', {}],
+                ['maxTurnos', 'Mensajes por participante', 'Al llegar al límite, el agente se despide.', { type: 'number', min: 1, max: 30, inputMode: 'numeric' }],
+                ['contactoAyuda', 'Contacto de ayuda', 'Se muestra en el aviso y en la respuesta de crisis.', {}]].map(([n, etiqueta, ayuda, props]) => (
+                <label key={n} className="campo">{etiqueta}
+                  {n === 'contactoAyuda'
+                    ? <textarea rows={2} value={form[n]} disabled={!esAdmin} aria-invalid={errores[n] ? true : undefined} aria-describedby={`${n}-ayuda`}
+                        onChange={(e) => setForm((f) => ({ ...f, [n]: e.target.value }))} />
+                    : <input {...props} value={form[n]} disabled={!esAdmin} aria-invalid={errores[n] ? true : undefined} aria-describedby={`${n}-ayuda`}
+                        onChange={(e) => setForm((f) => ({ ...f, [n]: props.type === 'number' ? Number(e.target.value) : e.target.value }))} />}
+                  <span id={`${n}-ayuda`} className={errores[n] ? 'nota error-campo' : 'nota'}>{errores[n] ?? ayuda}</span>
+                </label>
+              ))}
+              {esAdmin ? <button className="principal" disabled={!valido}>Guardar</button> : <p className="nota">Solo un administrador puede cambiar estos ajustes.</p>}
+              {mensaje && <p className="ok" role="status">{mensaje}</p>}
+            </form>
+          </>
+        )}
+      </section>
+
+      {datos && (
+        <section className="tarjeta ancha">
+          <h2>Voz del agente por cada voz del estudio</h2>
+          <p className="nota">El agente habla siempre con voces de ElevenLabs o Gemini (pueden decir cualquier texto). Las voces generadas con IA
+            ya traen la suya; a las voces de Azure, grabadas o clonadas asígneles una parecida y pruébela. «En el grupo» = puede salir al azar.</p>
+          <table className="tabla-tarjetas">
+            <thead><tr><th>Voz del estudio</th><th>Proveedor</th><th>Voz del agente</th><th>Grupo aleatorio</th><th>Acciones</th></tr></thead>
+            <tbody>
+              {datos.voces.map((v) => <FilaVoz key={`${v.id}-${v.agenteVozId}-${v.agenteEnGrupo}`} voz={v} catalogo={catalogo} esAdmin={esAdmin} token={token} alGuardar={cargar} alError={alError} />)}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {esAdmin && conversaciones && (
+        <section className="tarjeta ancha">
+          <h2>Conversaciones</h2>
+          <p className="nota">Solo texto, anónimas (código del participante). Uso exclusivo del equipo de investigación.</p>
+          {conversaciones.length === 0 ? <p className="nota">Todavía no hay conversaciones.</p> : (
+            <table className="tabla-tarjetas">
+              <thead><tr><th>Inicio</th><th>Participante</th><th>Voz</th><th>Mensajes</th><th>Estado</th><th><span className="solo-lector">Ver</span></th></tr></thead>
+              <tbody>
+                {conversaciones.map((c) => (
+                  <tr key={c.id} className={c.crisis ? 'resaltado' : undefined}>
+                    <td data-label="Inicio">{new Date(c.inicioUtc).toLocaleString()}</td>
+                    <td data-label="Participante">{c.codigoParticipante}{c.esPrueba && <span className="etiqueta-prueba">prueba</span>}</td>
+                    <td data-label="Voz">{c.voz ?? '—'} · {c.motivoVoz === 'ranking' ? 'su n.º 1' : 'al azar'}</td>
+                    <td data-label="Mensajes">{c.turnos}</td>
+                    <td data-label="Estado">{c.crisis ? '⚠ Riesgo' : c.finUtc ? 'Terminada' : 'Abierta'}</td>
+                    <td data-label="Ver"><button className="secundario chico" onClick={() => setAbierta(c.id)}>Ver</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
+      {abierta && <Conversacion token={token} id={abierta} alCerrar={() => setAbierta(null)} />}
+    </div>
+  )
+}

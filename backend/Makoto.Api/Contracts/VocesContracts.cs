@@ -58,6 +58,11 @@ public sealed class SubirVozForm
     public string Origen { get; set; } = OrigenVoz.Subida;
 
     [MaxLength(100)] public string? VozTts { get; set; }   // A5: voz clonada de origen · D-19: «modelo · voz» del proveedor de IA
+
+    // D-25: si la toma salió de ElevenLabs o Gemini, la misma voz del proveedor queda como voz del agente
+    [RegularExpression("^(elevenlabs|gemini)$")] public string? AgenteProveedor { get; set; }
+    [MaxLength(100)] public string? AgenteVozId { get; set; }
+    [MaxLength(100)] public string? AgenteVozNombre { get; set; }
 }
 
 /// <summary>Resultado de subir y certificar una pista: la voz creada y lo que midió Praat.</summary>

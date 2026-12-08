@@ -64,6 +64,30 @@ Todas las rutas `/api/admin/*` exigen `Authorization: Bearer <token>` (`401` sin
 
 La toma elegida se certifica con `POST /api/admin/voces` (`origen` = `ElevenLabs` o `Gemini`).
 
+## Agente de apoyo emocional (D-25)
+
+Participante (sin login, límite 12/min por sesión). Solo para sesiones `Completada`, con el agente encendido y dentro de `Agente__VentanaHoras`.
+
+| Método y ruta | Qué hace |
+| --- | --- |
+| `GET /api/sesiones/{id}/agente` | `{disponible, nombre, iniciada, terminada, maxTurnos, turnosUsados, contactoAyuda}` |
+| `POST /api/sesiones/{id}/agente/iniciar` | `{aceptaAviso: true}` → saludo. Elige la voz (ranking n.º 1 o aleatoria). Retomar repite el último mensaje |
+| `POST /api/sesiones/{id}/agente/mensaje` | `{texto}` (1–500) → `{texto, audioBase64, tipoAudio, crisis, terminada, turnosRestantes}`. `409` si terminó · `502`/`504` si Gemini falla |
+| `POST /api/sesiones/{id}/agente/voz` | multipart `audio` (≤ 5 MB) → igual que `mensaje` más `transcripcion`. `422` si no se escuchó nada |
+| `POST /api/sesiones/{id}/agente/terminar` | `204` |
+
+Panel (`/api/admin/agente`, lectura Admin e Investigador; cambios solo Admin):
+
+| Método y ruta | Qué hace |
+| --- | --- |
+| `GET /api/admin/agente` | Ajustes, si Gemini y ElevenLabs tienen clave, voces con su voz de agente y conteo de conversaciones |
+| `PUT /api/admin/agente` | `{activo, nombre, maxTurnos (1–30), contactoAyuda}` |
+| `PUT /api/admin/agente/voces/{id}` | `{proveedor: elevenlabs\|gemini\|null, vozId, vozNombre, enGrupo}` |
+| `POST /api/admin/agente/probar` | `{proveedor, vozId, texto?}` → audio del saludo |
+| `GET /api/admin/agente/conversaciones` · `/{id}` | Lista (200 últimas) y mensajes de una conversación (solo Admin) |
+
+`POST /api/admin/voces` acepta además `agenteProveedor`, `agenteVozId` y `agenteVozNombre` (los envía «Generar voz con IA»).
+
 ## Voice Studio (D-15 · A5, solo Admin, límite 120/min)
 
 | Método | Ruta `/api/admin/voice-studio/…` | Qué hace |

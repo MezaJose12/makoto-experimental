@@ -12,6 +12,8 @@ import ComparacionFinal from './ComparacionFinal.jsx'
 import PerfilParticipante from './PerfilParticipante.jsx'
 // D-22: borradores de los cuestionarios (se borran al terminar o salir)
 import { borrarBorradores } from './borrador.js'
+// D-25: agente de apoyo emocional opcional en la pantalla de «Gracias»
+import AgenteApoyo from './AgenteApoyo.jsx'
 
 // T2-18: el código del estudio llega en el enlace del laboratorio (?codigo=XXXX), nunca en el código de la PWA
 const leerCodigoAcceso = () => new URLSearchParams(window.location.search).get('codigo') ?? undefined
@@ -369,6 +371,8 @@ export default function ExperimentoView() {
           <p className="nota ayuda">El área de Bienestar Estudiantil de tu universidad puede escucharte y orientarte.</p>
         </div>
       </section>
+      {/* D-25: el agente solo aparece si el servidor lo ofrece; la sesión sigue en memoria aunque ya se olvidó de sessionStorage */}
+      {sesion?.sesionId && <AgenteApoyo sesionId={sesion.sesionId} />}
     </div>
   )
 }

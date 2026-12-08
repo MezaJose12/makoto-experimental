@@ -424,3 +424,59 @@ html { scroll-padding-top: calc(var(--alto-barra) + 96px); scroll-padding-bottom
 .vs-bloque output { float: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 a.boton.secundario { background: var(--superficie); color: var(--acento); border-color: var(--acento); }
 a.boton.secundario:hover { background: var(--acento-suave); color: var(--acento); }
+
+/* ── D-25: agente de apoyo emocional (pantalla «Gracias») ── */
+:root { --avatar: #3f8f7a; --avatar-claro: #9fd8c5; --avatar-rasgos: #12312a; --avatar-mejillas: rgb(242 166 90 / .45); }
+@media (prefers-color-scheme: dark) {
+  :root { --avatar: #2f7a66; --avatar-claro: #7fc9b0; --avatar-rasgos: #08261d; --avatar-mejillas: rgb(242 166 90 / .35); }
+}
+.agente, .agente-oferta { margin-top: 16px; text-align: left; }
+.agente-cabeza { display: flex; align-items: center; gap: 16px; }
+.agente-cabeza h2 { margin: 0 0 4px; font-size: 1.2rem; }
+.agente-cabeza .nota { margin: 0; min-height: 1.4em; }
+.avatar { flex: none; width: 96px; height: 96px; }
+.avatar svg { width: 100%; height: 100%; overflow: visible; }
+.avatar-cuerpo { transform-origin: 60px 110px; animation: avatar-respira 4s ease-in-out infinite; }
+.avatar-ojos { transform-box: fill-box; transform-origin: center; animation: avatar-parpadea 5s infinite; }
+.avatar-pensando .avatar-cuerpo { animation-duration: 1.6s; }
+.avatar-escuchando .avatar-cuerpo { animation: none; transform: scale(1.04); }
+.avatar-hablando svg { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--avatar-claro) 60%, transparent)); }
+@keyframes avatar-respira { 50% { transform: scale(1.025) translateY(-1px); } }
+@keyframes avatar-parpadea { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@media (prefers-reduced-motion: reduce) { .avatar-cuerpo, .avatar-ojos { animation: none !important; } }
+@media (min-width: 560px) { .avatar { width: 120px; height: 120px; } }
+
+.aviso-agente { margin: 16px 0 8px; padding: 12px 16px; border-radius: var(--radio); background: var(--superficie-2); border-left: 4px solid var(--acento); }
+.aviso-agente p { margin: 0 0 6px; }
+.aviso-agente ul { margin: 0; padding-left: 20px; }
+.aviso-agente li { margin: 4px 0; }
+
+.agente-mensajes { list-style: none; margin: 16px 0 0; border-radius: var(--radio); padding: 4px 2px; display: flex; flex-direction: column; gap: 10px;
+  max-height: min(48vh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+.burbuja { margin: 0; max-width: 85%; padding: 10px 14px; border-radius: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.burbuja-agente { align-self: flex-start; background: var(--acento-suave); color: var(--texto); border-bottom-left-radius: 4px; }
+.burbuja-yo { align-self: flex-end; background: var(--superficie-2); border: 1px solid var(--borde); border-bottom-right-radius: 4px; }
+.escribiendo { display: inline-flex; gap: 5px; padding: 14px; }
+.escribiendo span { width: 7px; height: 7px; border-radius: 50%; background: var(--acento); animation: escribiendo 1.2s infinite ease-in-out; }
+.escribiendo span:nth-child(2) { animation-delay: .15s; } .escribiendo span:nth-child(3) { animation-delay: .3s; }
+@keyframes escribiendo { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .escribiendo span { animation: none; opacity: .6; } }
+.agente-fin { height: 1px; }
+
+.agente-entrada { margin-top: 12px; }
+.agente-entrada textarea { width: 100%; resize: vertical; min-height: 64px; }
+.agente-entrada .fila { justify-content: flex-end; margin: 10px 0 0; }
+button.grabando { background: var(--error); border-color: var(--error); color: var(--superficie); }
+button.grabando:hover:not(:disabled) { background: var(--error); color: var(--superficie); filter: brightness(.92); }
+.agente-pie { justify-content: space-between; margin-bottom: 0; }
+.agente-crisis { margin-top: 14px; padding: 14px 16px; border-radius: var(--radio); background: var(--error-fondo); color: var(--texto); border: 2px solid var(--error); }
+.agente-crisis strong { color: var(--error); font-size: 1.05rem; }
+.agente-crisis p { margin: 8px 0 0; }
+.agente-crisis .boton { margin-right: 8px; }
+@media (max-width: 559px) { .agente-entrada .fila button { flex: 1 1 0; width: auto; } }
+
+/* D-25: panel del agente */
+.agente-panel .voz-agente { display: grid; gap: 8px; grid-template-columns: minmax(120px, 160px) 1fr; align-items: center; }
+.agente-panel select, .agente-panel input[type="text"] { width: 100%; }
+.agente-panel .campo textarea { display: block; width: 100%; max-width: 520px; margin-top: 6px; font-weight: 400; resize: vertical;
+  min-height: 72px; padding: 10px 12px; border: 1.5px solid var(--borde-fuerte); border-radius: 10px; background: var(--superficie); }

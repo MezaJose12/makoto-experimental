@@ -30,6 +30,15 @@ public class CondicionVocal
     public string? Observaciones { get; set; }            // por qué no se certificó (texto para el panel)
     public DateTime? CertificadoUtc { get; set; }
 
+    // ── D-25 · voz del agente conversacional ──
+    // Con qué voz de un proveedor de IA habla el agente cuando le toca ESTA voz (la n.º 1 del ranking del
+    // participante). Las voces de Azure o grabadas solo existen como el MP3 del guion: el administrador les
+    // asigna una voz de ElevenLabs o Gemini parecida. Sin asignación, la voz no participa en el agente.
+    public string? AgenteProveedor { get; set; }          // elevenlabs · gemini
+    public string? AgenteVozId { get; set; }              // voice_id de ElevenLabs o nombre de la voz de Gemini
+    public string? AgenteVozNombre { get; set; }          // para mostrar en el panel
+    public bool AgenteEnGrupo { get; set; }               // entra al grupo de voces aleatorias del agente (sin ranking)
+
     public AudioVoz? Audio { get; set; }
     public ICollection<SesionExperimental> Sesiones { get; set; } = new List<SesionExperimental>();
 }

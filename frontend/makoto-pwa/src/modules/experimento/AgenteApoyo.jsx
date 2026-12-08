@@ -1,0 +1,329 @@
+// D-25 · Agente conversacional de apoyo emocional en la pantalla de «Gracias».
+// · Solo aparece si el servidor lo ofrece (agente encendido en el panel, sesión completa y voz disponible).
+// · Habla con la voz n.º 1 del ranking del participante (o una al azar del grupo), tal cual, sin PSOLA.
+// · No forma parte del estudio: la conversación es opcional y se guarda solo como texto anónimo.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { agente } from '../../services/api.js'
+
+const MAX_GRABACION_S = 60
+
+// Audio base64 → URL blob: (la CSP admite media-src blob:)
+const urlDeAudio = (base64, tipo) => {
+  const binario = atob(base64)
+  const bytes = new Uint8Array(binario.length)
+  for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i)
+  return URL.createObjectURL(new Blob([bytes], { type: tipo || 'audio/mpeg' }))
+}
+
+const tipoGrabacion = () => {
+  if (typeof MediaRecorder === 'undefined') return null
+  return ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported?.(t)) ?? ''
+}
+
+const reducirMovimiento = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+
+// ── Avatar: figura neutra (sin género ni rostro humano realista); la boca sigue la amplitud del audio ──
+function Avatar({ estado, bocaRef }) {
+  return (
+    <div className={`avatar avatar-${estado}`} aria-hidden="true">
+      <svg viewBox="0 0 120 120" width="120" height="120">
+        <defs>
+          <radialGradient id="avatar-brillo" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stopColor="var(--avatar-claro)" />
+            <stop offset="100%" stopColor="var(--avatar)" />
+          </radialGradient>
+        </defs>
+        <g className="avatar-cuerpo">
+          <path d="M60 10c27 0 46 19 46 47 0 29-19 53-46 53S14 86 14 57C14 29 33 10 60 10z" fill="url(#avatar-brillo)" />
+          <g className="avatar-ojos" fill="var(--avatar-rasgos)">
+            <ellipse cx="44" cy="55" rx="5" ry="6.5" />
+            <ellipse cx="76" cy="55" rx="5" ry="6.5" />
+          </g>
+          <ellipse cx="34" cy="70" rx="7" ry="4" fill="var(--avatar-mejillas)" />
+          <ellipse cx="86" cy="70" rx="7" ry="4" fill="var(--avatar-mejillas)" />
+          <ellipse ref={bocaRef} cx="60" cy="76" rx="10" ry="2.5" fill="var(--avatar-rasgos)" />
+        </g>
+      </svg>
+    </div>
+  )
+}
+
+export default function AgenteApoyo({ sesionId }) {
+  const [info, setInfo] = useState(null)            // estado del servidor (disponible, nombre, contacto…)
+  const [acepta, setAcepta] = useState(false)
+  const [abierto, setAbierto] = useState(false)
+  const [mensajes, setMensajes] = useState([])      // { rol: 'agente'|'yo', texto }
+  const [texto, setTexto] = useState('')
+  const [estado, setEstado] = useState('quieto')    // quieto · pensando · hablando · escuchando
+  const [error, setError] = useState(null)
+  const [crisis, setCrisis] = useState(false)
+  const [terminada, setTerminada] = useState(false)
+  const [restantes, setRestantes] = useState(null)
+  const [conVoz, setConVoz] = useState(true)
+  const [segundos, setSegundos] = useState(0)
+
+  const audioRef = useRef(null)
+  const ctxRef = useRef(null)
+  const analizadorRef = useRef(null)
+  const bocaRef = useRef(null)
+  const urlRef = useRef(null)
+  const grabadorRef = useRef(null)
+  const flujoRef = useRef(null)
+  const relojRef = useRef(null)
+  const finRef = useRef(null)
+  const conVozRef = useRef(true)
+
+  useEffect(() => {
+    if (!sesionId) return
+    agente.estado(sesionId).then(setInfo).catch(() => setInfo(null))
+  }, [sesionId])
+
+  // Limpieza: detener audio, micrófono y contexto al salir
+  useEffect(() => () => {
+    audioRef.current?.pause()
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current)
+    flujoRef.current?.getTracks().forEach((t) => t.stop())
+    clearInterval(relojRef.current)
+    ctxRef.current?.close().catch(() => {})
+  }, [])
+
+  useEffect(() => { finRef.current?.scrollIntoView({ block: 'nearest', behavior: reducirMovimiento() ? 'auto' : 'smooth' }) }, [mensajes, estado])
+
+  // Prepara el <audio> y el analizador (debe hacerse dentro de un clic del usuario por la política de autoplay)
+  const prepararAudio = () => {
+    if (audioRef.current) return
+    const audio = new Audio()
+    audio.preload = 'auto'
+    audioRef.current = audio
+    const Contexto = window.AudioContext || window.webkitAudioContext
+    if (!Contexto) return
+    try {
+      const ctx = new Contexto()
+      const fuente = ctx.createMediaElementSource(audio)
+      const analizador = ctx.createAnalyser()
+      analizador.fftSize = 512
+      fuente.connect(analizador).connect(ctx.destination)
+      ctxRef.current = ctx
+      analizadorRef.current = analizador
+    } catch { /* sin Web Audio: la boca se anima con un vaivén simple */ }
+  }
+
+  // Boca: amplitud RMS del audio en cada cuadro (se escribe directo en el SVG, sin re-renderizar React)
+  const animarBoca = useCallback(() => {
+    const boca = bocaRef.current
+    const analizador = analizadorRef.current
+    const datos = analizador ? new Uint8Array(analizador.fftSize) : null
+    const quieta = reducirMovimiento()
+    let cuadro
+    const paso = (t) => {
+      let nivel
+      if (datos) {
+        analizador.getByteTimeDomainData(datos)
+        let suma = 0
+        for (const v of datos) { const x = (v - 128) / 128; suma += x * x }
+        nivel = Math.min(1, Math.sqrt(suma / datos.length) * 4)
+      } else nivel = 0.35 + 0.3 * Math.sin(t / 90)
+      if (quieta) nivel = nivel > 0.08 ? 0.5 : 0
+      boca?.setAttribute('ry', (2.5 + nivel * 9).toFixed(1))
+      boca?.setAttribute('rx', (10 - nivel * 2).toFixed(1))
+      if (!audioRef.current?.paused) cuadro = requestAnimationFrame(paso)
+      else { boca?.setAttribute('ry', '2.5'); boca?.setAttribute('rx', '10') }
+    }
+    cuadro = requestAnimationFrame(paso)
+    return () => cancelAnimationFrame(cuadro)
+  }, [])
+
+  const hablar = useCallback(async (turno) => {
+    if (!turno.audioBase64 || !conVozRef.current || !audioRef.current) { setEstado('quieto'); return }
+    const audio = audioRef.current
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current)
+    urlRef.current = urlDeAudio(turno.audioBase64, turno.tipoAudio)
+    audio.src = urlRef.current
+    audio.onended = () => setEstado('quieto')
+    audio.onpause = () => setEstado('quieto')
+    try {
+      await ctxRef.current?.resume()
+      await audio.play()
+      setEstado('hablando')
+      animarBoca()
+    } catch { setEstado('quieto') }
+  }, [animarBoca])
+
+  const aplicarTurno = (turno, propio) => {
+    setMensajes((m) => [...m, ...(propio ? [{ rol: 'yo', texto: propio }] : []), { rol: 'agente', texto: turno.texto }])
+    setCrisis((c) => c || turno.crisis)
+    setTerminada(turno.terminada)
+    setRestantes(turno.turnosRestantes)
+    hablar(turno)
+  }
+
+  const fallo = (e) => {
+    setEstado('quieto')
+    if (e?.status === 409) { setTerminada(true); setError(e.message) }
+    else if (e?.status === 429) setError('Vas muy rápido. Espera unos segundos y vuelve a intentarlo.')
+    else setError(e?.message || 'No se pudo conectar. Intenta de nuevo.')
+  }
+
+  const empezar = async () => {
+    prepararAudio()
+    setAbierto(true); setEstado('pensando'); setError(null)
+    try { aplicarTurno(await agente.iniciar(sesionId)) } catch (e) { fallo(e) }
+  }
+
+  const enviar = async (e) => {
+    e?.preventDefault()
+    const propio = texto.trim()
+    if (!propio || estado === 'pensando' || terminada) return
+    audioRef.current?.pause()
+    setTexto(''); setEstado('pensando'); setError(null)
+    try { aplicarTurno(await agente.mensaje(sesionId, propio), propio) } catch (err) { setTexto(propio); fallo(err) }
+  }
+
+  // Micrófono: un clic empieza a grabar y otro clic envía (máx. 60 s)
+  const detenerGrabacion = () => {
+    clearInterval(relojRef.current)
+    if (grabadorRef.current?.state === 'recording') grabadorRef.current.stop()
+  }
+
+  const grabar = async () => {
+    if (estado === 'escuchando') { detenerGrabacion(); return }
+    audioRef.current?.pause()
+    setError(null)
+    let flujo
+    try { flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }) }
+    catch { setError('No se pudo usar el micrófono. Revisa el permiso del navegador o escribe tu mensaje.'); return }
+    flujoRef.current = flujo
+    const tipo = tipoGrabacion()
+    const grabador = new MediaRecorder(flujo, tipo ? { mimeType: tipo } : undefined)
+    const partes = []
+    grabador.ondataavailable = (ev) => { if (ev.data.size) partes.push(ev.data) }
+    grabador.onstop = async () => {
+      flujo.getTracks().forEach((t) => t.stop())
+      const blob = new Blob(partes, { type: grabador.mimeType || 'audio/webm' })
+      if (blob.size < 1500) { setEstado('quieto'); setError('No se escuchó nada. Intenta de nuevo.'); return }
+      setEstado('pensando')
+      try {
+        const turno = await agente.voz(sesionId, blob)
+        aplicarTurno(turno, turno.transcripcion || '(mensaje de voz)')
+      } catch (err) { fallo(err) }
+    }
+    grabadorRef.current = grabador
+    grabador.start()
+    setSegundos(0); setEstado('escuchando')
+    const inicio = Date.now()
+    relojRef.current = setInterval(() => {
+      const s = Math.floor((Date.now() - inicio) / 1000)
+      setSegundos(s)
+      if (s >= MAX_GRABACION_S) detenerGrabacion()
+    }, 250)
+  }
+
+  const terminar = async () => {
+    audioRef.current?.pause()
+    detenerGrabacion()
+    setTerminada(true)
+    await agente.terminar(sesionId).catch(() => {})
+  }
+
+  const alternarVoz = () => {
+    conVozRef.current = !conVoz
+    if (conVoz) audioRef.current?.pause()
+    setConVoz(!conVoz)
+  }
+
+  if (!info?.disponible && !abierto) return null
+  const nombre = info?.nombre ?? 'el asistente'
+  const contacto = info?.contactoAyuda
+
+  // ── Oferta con aviso (antes de cualquier dato) ──
+  if (!abierto) return (
+    <section className="tarjeta agente-oferta" aria-labelledby="agente-titulo">
+      <div className="agente-cabeza">
+        <Avatar estado="quieto" bocaRef={bocaRef} />
+        <div>
+          <h2 id="agente-titulo">¿Quieres conversar un momento con {nombre}?</h2>
+          <p className="nota">Es opcional y no forma parte del estudio. Puedes escribir o hablar; {nombre} te responde con voz y texto.</p>
+        </div>
+      </div>
+      <div className="aviso-agente">
+        <p><strong>Antes de empezar:</strong></p>
+        <ul>
+          <li>{nombre} es un programa de inteligencia artificial, no una persona ni un profesional de salud mental.</li>
+          <li>La conversación se guarda solo como texto y de forma anónima (no se guarda tu voz).</li>
+          <li>Para responder, tus mensajes se procesan con servicios de Google (Gemini) y ElevenLabs.</li>
+          <li>Si necesitas ayuda ahora: {contacto}.</li>
+        </ul>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
+        <span>Entiendo el aviso y quiero conversar.</span>
+      </label>
+      <div className="fila">
+        <button className="principal" disabled={!acepta} onClick={empezar}>Conversar con {nombre}</button>
+      </div>
+    </section>
+  )
+
+  const textoEstado = { pensando: `${nombre} está pensando…`, hablando: `${nombre} está hablando`, escuchando: `Te escucho… ${segundos} s (pulsa de nuevo para enviar)`, quieto: '' }[estado]
+
+  return (
+    <section className="tarjeta agente" aria-labelledby="agente-titulo">
+      <div className="agente-cabeza">
+        <Avatar estado={estado} bocaRef={bocaRef} />
+        <div>
+          <h2 id="agente-titulo">{nombre}</h2>
+          <p className="nota" role="status" aria-live="polite">{textoEstado || (terminada ? 'Conversación terminada' : 'Escribe o pulsa el micrófono para hablar')}</p>
+        </div>
+      </div>
+
+      {/* role="log": los lectores de pantalla anuncian cada mensaje nuevo; tabIndex permite desplazarlo con el teclado */}
+      <div className="agente-mensajes" role="log" aria-live="polite" aria-label={`Conversación con ${nombre}`} tabIndex={0}>
+        {mensajes.map((m, i) => (
+          <p key={i} className={`burbuja ${m.rol === 'yo' ? 'burbuja-yo' : 'burbuja-agente'}`}>
+            <span className="solo-lector">{m.rol === 'yo' ? 'Tú: ' : `${nombre}: `}</span>{m.texto}
+          </p>
+        ))}
+        {estado === 'pensando' && <div className="burbuja burbuja-agente escribiendo" aria-hidden="true"><span /><span /><span /></div>}
+        <div ref={finRef} aria-hidden="true" className="agente-fin" />
+      </div>
+
+      {crisis && (
+        <div className="agente-crisis" role="alert">
+          <strong>Busca apoyo ahora</strong>
+          <p>{contacto}</p>
+          <p><a className="boton" href="tel:911">Llamar al 911</a> <a className="boton secundario" href="tel:171">Llamar al 171</a></p>
+          <p className="nota">También puedes avisar a la persona que coordina esta sesión.</p>
+        </div>
+      )}
+
+      {!terminada && (
+        <form className="agente-entrada" onSubmit={enviar}>
+          <label htmlFor="agente-texto" className="solo-lector">Tu mensaje</label>
+          <textarea id="agente-texto" rows={2} maxLength={500} value={texto} placeholder="Escribe tu mensaje…"
+            disabled={estado === 'escuchando'}
+            onChange={(e) => setTexto(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) enviar(e) }} />
+          <div className="fila">
+            {tipoGrabacion() !== null && navigator.mediaDevices?.getUserMedia && (
+              <button type="button" className={estado === 'escuchando' ? 'grabando' : 'secundario'} onClick={grabar}
+                disabled={estado === 'pensando'} aria-pressed={estado === 'escuchando'}>
+                {estado === 'escuchando' ? 'Enviar audio' : 'Hablar'}
+              </button>
+            )}
+            <button type="submit" className="principal" disabled={!texto.trim() || estado === 'pensando' || estado === 'escuchando'}>Enviar</button>
+          </div>
+        </form>
+      )}
+
+      {error && <p className="error" role="alert">{error}</p>}
+
+      <div className="fila agente-pie">
+        <button type="button" className="enlace" onClick={alternarVoz} aria-pressed={!conVoz}>{conVoz ? 'Silenciar la voz' : 'Activar la voz'}</button>
+        {restantes !== null && !terminada && <span className="nota">Quedan {restantes} mensajes</span>}
+        {!terminada
+          ? <button type="button" className="secundario" onClick={terminar}>Terminar conversación</button>
+          : <p className="nota">Gracias por conversar. Ya puedes cerrar esta página.</p>}
+      </div>
+    </section>
+  )
+}

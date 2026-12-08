@@ -208,6 +208,24 @@ Panel → Dashboard → **«Generar voz con IA»** (`/admin/generar-voz`, solo A
 
 Reglas para el estudio: el **mismo guion** y, en Gemini, el **mismo estilo** para todas las voces; ajuste la velocidad para que las duraciones de las activas difieran menos de 1 s.
 
+## Agente de apoyo emocional (D-25 · pestaña «Agente»)
+
+Después del «¡Gracias por participar!», la PWA ofrece conversar con un agente de apoyo emocional con avatar animado. Es **opcional y no forma parte del estudio** (no entra en el CSV ni en el análisis).
+
+- **Voz:** la n.º 1 del ranking final del participante, hablada tal cual (sin PSOLA). Si esa voz no tiene «voz de agente», usa una al azar del grupo que marque el Admin. Las voces de Azure o grabadas solo existen como el MP3 del guion, así que cada voz del estudio se **asocia** a una voz de ElevenLabs o Gemini que sí puede decir cualquier texto; las generadas con «Generar voz con IA» ya la traen al certificarse.
+- **Cómo responde:** texto con Gemini (`GoogleAI__ModeloAgente`, por defecto `gemini-3.8-flash`, sin guardar la conversación en Google: `store=false`), voz con el proveedor de la voz, y el micrófono del participante se transcribe con ElevenLabs Scribe (el audio no se guarda). Subtítulos siempre visibles; «Silenciar la voz».
+- **Seguridad:** aviso obligatorio antes de empezar (programa, no profesional; texto anónimo; Google y ElevenLabs). Cada mensaje pasa por un filtro de riesgo (`FiltroCrisis`) **antes** del modelo: si detecta suicidio, autolesión o peligro, responde con un texto fijo (contacto de ayuda, línea 171 opción 6, 911) y cierra la conversación; el modelo también puede marcar `[CRISIS]`. Límite de mensajes por participante, 500 caracteres por mensaje y 12 mensajes por minuto por sesión.
+- **Panel → «Agente»** (`/admin/agente`): encender/apagar, nombre, mensajes por participante y contacto de ayuda; tabla «Voz del agente por cada voz del estudio» (proveedor, voz, «En el grupo», Probar, Guardar); conversaciones (solo Admin) con su texto.
+- **Nace apagado.** Enciéndalo solo con la aprobación del tutor. Con participantes reales conviene activar la facturación de Google AI Studio: en el nivel gratuito Google puede usar los textos para mejorar sus productos (el aviso lo menciona).
+
+**Migración (una vez, en el PC):**
+```powershell
+dotnet ef migrations add AgenteConversacional --project backend/Makoto.Api
+```
+Crea `conversaciones_agente` y `mensajes_agente` y agrega a `condiciones_vocales` las columnas `agente_proveedor`, `agente_voz_id`, `agente_voz_nombre` y `agente_en_grupo`.
+
+**Ajustes opcionales en Render** (si no se guardan desde el panel): `Agente__Activo`, `Agente__Nombre` (por defecto «Aru»), `Agente__MaxTurnos` (10), `Agente__ContactoAyuda`, `Agente__VentanaHoras` (3: horas tras terminar el estudio en que se ofrece), `Agente__MaxTokens` (400), `Agente__NivelRazonamiento` (`minimal`), `Agente__ModeloStt` (`scribe_v2`), `GoogleAI__ModeloAgente`, `Seguridad__AgenteSolicitudesPorMinuto` (12). La cabecera `Permissions-Policy` ahora permite `microphone=(self)`.
+
 ## Sesiones de prueba y ajustes del estudio (D-22)
 
 - **Panel → pestaña «Estudio»** (`/admin/estudio`): código del estudio, código de prueba y meta. Se aplican al instante, sin desplegar; muestra el enlace y el QR de cada código (copiar, descargar PNG, imprimir). El Investigador solo los ve.
@@ -329,6 +347,11 @@ powershell -ExecutionPolicy Bypass -File tools\verificar.ps1
 | «Generar voz con IA»: «rechazó la clave» (502) | La clave de Render está mal o sin permisos. ElevenLabs: la clave necesita *Text to Speech* y *Voices: read*. Gemini: genere otra en AI Studio. Cámbiela en Render y despliegue |
 | «Generar voz con IA»: «sin saldo o se superó la cuota» (429) | Se acabaron los créditos del plan o el límite por minuto del proveedor. Espere o use el otro proveedor |
 | Gemini: «respondió sin audio» o «no aceptó la solicitud» | Google cambió el nombre del modelo. Ponga el vigente en `GoogleAI__ModelosTts` (ai.google.dev → Speech generation) y despliegue |
+| Tras desplegar D-25, el log dice `relation "conversaciones_agente" does not exist` o `column c.agente_proveedor does not exist` | Falta la migración: `dotnet ef migrations add AgenteConversacional --project backend/Makoto.Api`, commit y desplegar de nuevo |
+| El agente no aparece en «Gracias» | Revise en el panel → «Agente»: encendido, Gemini configurado y al menos una voz con voz de agente. Solo se ofrece a sesiones completadas en las últimas 3 h (`Agente__VentanaHoras`) |
+| Agente: «El asistente no pudo responder» (502) | Gemini rechazó la solicitud: clave, cuota o nombre del modelo. Si el log menciona `thinking_level`, ponga `Agente__NivelRazonamiento=low`; si menciona el modelo, `GoogleAI__ModeloAgente` con el vigente |
+| Agente: responde solo con texto, sin voz | El proveedor de la voz falló (saldo, clave o id de la voz). Pruebe la voz con «Probar» en la pestaña «Agente»; el log dice «El agente no pudo sintetizar…» |
+| Agente: «No se pudo usar el micrófono» | El participante negó el permiso o el navegador no permite grabar: puede escribir. Requiere HTTPS (Render lo tiene) |
 | Tras desplegar D-22, el log dice `column s.es_prueba does not exist` | Falta la migración: `dotnet ef migrations add SesionesDePrueba --project backend/Makoto.Api`, commit y desplegar de nuevo |
 | `dotnet ef`, `dotnet test` o `dotnet run`: «Una directiva de Control de aplicaciones bloqueó este archivo (0x800711C7)» | Windows bloquea la DLL recién compilada (Control inteligente de aplicaciones o WDAC). Seguridad de Windows → Control de aplicaciones y navegador → Control inteligente de aplicaciones → Desactivado (en Windows 11 actualizado se puede volver a activar), luego `Get-ChildItem -Recurse \| Unblock-File` y borre `bin` y `obj`. Confirme en el Visor de eventos → Microsoft → Windows → CodeIntegrity → Operational |
 | `dotnet build` o `npm` fallan con «archivo en uso» o «acceso denegado» | Si el repo está en OneDrive, la sincronización traba `bin`, `obj` o `node_modules`. Pause OneDrive o mueva el repo fuera (p. ej. `C:\dev`) |

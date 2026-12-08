@@ -191,3 +191,39 @@ export const generacion = {
   },
 }
 
+
+// ── D-25 · Agente de apoyo emocional (pantalla «Gracias» del participante) ──
+// Cada turno devuelve { texto, audioBase64, tipoAudio, crisis, terminada, turnosRestantes, transcripcion? }
+export const agente = {
+  estado: (id) => request(`/api/sesiones/${id}/agente`),
+  iniciar: (id) => request(`/api/sesiones/${id}/agente/iniciar`, { method: 'POST', body: { aceptaAviso: true } }),
+  mensaje: (id, texto) => request(`/api/sesiones/${id}/agente/mensaje`, { method: 'POST', body: { texto } }),
+  // Mensaje hablado: el audio del micrófono (webm/ogg/mp4) se transcribe en el servidor y no se guarda
+  voz: async (id, blob) => {
+    const datos = new FormData()
+    datos.append('audio', blob, `mensaje.${blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm'}`)
+    const r = await fetch(`${BASE_URL}/api/sesiones/${id}/agente/voz`, { method: 'POST', body: datos })
+    const data = r.headers.get('content-type')?.includes('json') ? await r.json() : null
+    if (!r.ok) throw new ApiError(r.status, data)
+    return data
+  },
+  terminar: (id) => request(`/api/sesiones/${id}/agente/terminar`, { method: 'POST' }),
+}
+
+// D-25: configuración del agente en el panel
+export const agenteAdmin = {
+  obtener: (token) => request('/api/admin/agente', conClave(token)),
+  guardar: (token, datos) => request('/api/admin/agente', { method: 'PUT', body: datos, ...conClave(token) }),
+  asignarVoz: (token, id, datos) => request(`/api/admin/agente/voces/${id}`, { method: 'PUT', body: datos, ...conClave(token) }),
+  probar: async (token, datos) => {
+    const r = await fetch(`${BASE_URL}/api/admin/agente/probar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...autorizacion(token) },
+      body: JSON.stringify(datos),
+    })
+    if (!r.ok) throw new ApiError(r.status, await r.json().catch(() => null))
+    return r.blob()
+  },
+  conversaciones: (token) => request('/api/admin/agente/conversaciones', conClave(token)),
+  mensajes: (token, id) => request(`/api/admin/agente/conversaciones/${id}`, conClave(token)),
+}
