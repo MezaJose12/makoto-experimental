@@ -131,7 +131,7 @@ function Accesos({ token, alError }) {
     <section className="tarjeta ancha">
       <h2>Registro de accesos (últimos 100)</h2>
       {!lista ? <p className="nota">Cargando…</p> : lista.length === 0 ? <p className="nota">Sin registros.</p> : (
-        <div className="tabla-scroll">
+        <div className="tabla-scroll" tabIndex={0} role="region" aria-label="Registro de accesos (tabla desplazable)">
           <table>
             <thead><tr><th>Fecha</th><th>Usuario</th><th>Evento</th><th>IP</th><th>Detalle</th></tr></thead>
             <tbody>

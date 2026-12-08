@@ -131,7 +131,7 @@ export default function DashboardView() {
             Cada participante escucha todas las voces (D-02). «Evaluaciones» cuenta las de sesiones completas; «Primera voz»,
             cuántas sesiones empezaron por esa voz. {meta ? `Meta: ${meta} por voz.` : 'Defina la meta con Estudio__MetaParticipantes en Render.'}
           </p>
-          <div className="tabla-scroll">
+          <div className="tabla-scroll" tabIndex={0} role="region" aria-label="Cuotas en vivo (tabla desplazable)">
             <table>
               <thead><tr><th>Voz</th><th>Género</th><th>Nivel</th><th>F0 obj. (Hz)</th><th>Audio</th><th>Evaluaciones</th><th>Primera voz</th><th>En curso</th></tr></thead>
               <tbody>
@@ -157,7 +157,7 @@ export default function DashboardView() {
         <section className="tarjeta ancha">
           <h2>Contrabalanceo: voz × posición</h2>
           <p className="nota">Veces que cada voz se escuchó en 1.º, 2.º… lugar (sesiones completas). Con el cuadrado latino las filas deben quedar parejas.</p>
-          <div className="tabla-scroll">
+          <div className="tabla-scroll" tabIndex={0} role="region" aria-label="Contrabalanceo voz por posición (tabla desplazable)">
             <table className="matriz">
               <thead><tr><th>Voz</th>{datos.balance.porPosicion[0]?.map((_, p) => <th key={p}>{p + 1}.º</th>)}</tr></thead>
               <tbody>
@@ -181,7 +181,7 @@ export default function DashboardView() {
         <section className="tarjeta ancha">
           <h2>Sesiones recientes</h2>
           {datos.telemetria.length === 0 ? <p className="nota">Aún no hay sesiones.</p> : (
-            <div className="tabla-scroll">
+            <div className="tabla-scroll" tabIndex={0} role="region" aria-label="Sesiones recientes (tabla desplazable)">
               <table>
                 <thead><tr><th>Participante</th><th>Estado</th><th>Inicio</th><th>Voces verificadas</th><th>Intentos de adelantar</th><th>Salidas de la página</th><th>Latencia</th></tr></thead>
                 <tbody>

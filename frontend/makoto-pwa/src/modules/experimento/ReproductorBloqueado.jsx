@@ -104,17 +104,17 @@ export default function ReproductorBloqueado({ src, onTerminado, onEvento }) {
       <audio ref={audio} src={src} preload="auto" controlsList="nodownload noplaybackrate" disableRemotePlayback {...eventos} />
       <div className="controles">
         <button type="button" className="redondo" onClick={alternar} disabled={estado === 'terminado' || estado === 'error'}
-          aria-label={sonando ? 'Pausar' : 'Reproducir'}>
-          {estado === 'terminado' ? '✓' : sonando ? '❚❚' : '▶'}
+          aria-label={estado === 'terminado' ? 'Audio terminado' : sonando ? 'Pausar' : 'Reproducir'}>
+          <span aria-hidden="true">{estado === 'terminado' ? '✓' : sonando ? '❚❚' : '▶'}</span>
         </button>
         <div className="avance" role="progressbar" aria-label="Avance del audio" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(avance)}>
           <div style={{ width: `${avance}%` }} />
         </div>
-        <span className="nota">{formato(tiempo.actual)} / {formato(tiempo.total)}</span>
+        <span className="nota tiempo">{formato(tiempo.actual)} / {formato(tiempo.total)}</span>
       </div>
       {estado === 'error'
         ? <p role="alert" className="error">No se pudo reproducir el audio. Revise la conexión y recargue la página.</p>
-        : <p className="nota">🔒 No se puede adelantar ni cambiar la velocidad. Escucha hasta el final para continuar.</p>}
+        : <p className="nota"><span aria-hidden="true">🔒 </span>{estado === 'terminado' ? 'Audio completo. Ya puedes evaluar esta voz.' : 'No se puede adelantar ni cambiar la velocidad. Escucha hasta el final para continuar.'}</p>}
     </div>
   )
 }

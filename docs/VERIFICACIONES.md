@@ -11,6 +11,21 @@ Listas de comprobación que acompañaron cada revisión técnica. Se movieron aq
 - [ ] `tools\verificar.ps1` en verde (sin Docker).
 - [ ] `docs/ARQUITECTURA.md` y `docs/API.md` describen el sistema desplegado.
 
+## Verificación de D-21 (diseño, accesibilidad y UX)
+
+Antes de desplegar, auditado con axe-core (WCAG 2.2 AA) sobre las 10 pantallas en 375 y 1280 px, claro y oscuro: 0 violaciones (antes: barra de progreso con ARIA no permitido, pantalla de escucha sin `<h1>` y tablas del panel no accesibles con teclado). En Render:
+
+- [ ] Celular: el texto se lee sin hacer zoom, nada se sale por la derecha y los botones se tocan sin errores.
+- [ ] Etapas arriba (Consentimiento · Sobre ti · Voces · Comparación) avanzan en cada paso.
+- [ ] Al pasar a la siguiente voz la página empieza arriba (antes quedaba al final del cuestionario).
+- [ ] Los deslizadores no muestran el círculo hasta tocarlos; el número aparece al responder.
+- [ ] Enviar con preguntas vacías: aparecen marcadas «Sin responder» y la vista salta a la primera.
+- [ ] La barra con «Faltan N» y el botón queda fija abajo mientras se baja.
+- [ ] Al terminar un audio el foco pasa a «Evaluar esta voz».
+- [ ] Teclado (PC): Tab recorre todo con un borde de foco visible; «Saltar al contenido» aparece con el primer Tab.
+- [ ] Modo oscuro del celular: todo legible.
+- [ ] Panel: las tablas se desplazan de lado en el celular y con el teclado.
+
 ## Verificación de T2-21 (carga y respaldo)
 
 Contra la rama `desarrollo` de Neon (README, «Prueba de carga y respaldo»). Pegue aquí la salida de `carga.mjs`.

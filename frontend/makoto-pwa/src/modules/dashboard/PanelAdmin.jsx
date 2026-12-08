@@ -25,14 +25,16 @@ export default function PanelAdmin() {
 
   return (
     <>
-      <div className="sesion-admin">
+      {/* D-21: barra del panel con navegación principal y sesión */}
+      <nav className="sesion-admin" aria-label="Panel">
+        <Link to="/admin" className="nota">Dashboard</Link>
         <span className="nota">
           Sesión: <strong>{sesion.usuario}</strong>{sesion.rol === 'Investigador' ? ' (solo lectura)' : ''} · vence a las{' '}
           {new Date(sesion.expiraUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
         </span>
         <Link to="/admin/cuenta" className="nota">Cuenta y accesos</Link>
         <button className="chico secundario" onClick={() => { salir(); navegar('/admin') }}>Cerrar sesión</button>
-      </div>
+      </nav>
       <Outlet context={{ token: sesion.token, usuario: sesion.usuario, rol: sesion.rol ?? 'Admin', salir, renovar }} />
     </>
   )

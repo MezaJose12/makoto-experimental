@@ -12,12 +12,15 @@ import VocesPersonalizadasView from './modules/dashboard/VocesPersonalizadasView
 export default function App() {
   return (
     <>
+      {/* D-21: enlace para saltar al contenido (teclado y lectores de pantalla) */}
+      <a className="saltar" href="#contenido">Saltar al contenido</a>
       {/* T2-07: el participante no ve enlaces al Test ni al Dashboard (Figma P1–P6). El panel se abre en /admin. */}
       <header className="barra">
         <strong className="marca">Makoto</strong>
-        <span className="nota">Estudio de voz y empatía</span>
+        {/* D-21: subtítulo neutro; no anticipa qué se mide (empatía) para no sesgar las respuestas */}
+        <span className="nota">Estudio académico · ESPE</span>
       </header>
-      <main className="contenido">
+      <main className="contenido" id="contenido" tabIndex={-1}>
         <Routes>
           {/* D-17: la raíz presenta el estudio; el flujo del participante está en /estudio (conserva ?codigo=) */}
           <Route path="/" element={<BienvenidaView />} />
@@ -35,7 +38,10 @@ export default function App() {
             {/* T2-20 (Identity): contraseña, usuarios y registro de accesos */}
             <Route path="cuenta" element={<CuentaView />} />
           </Route>
-          <Route path="*" element={<p>Página no encontrada.</p>} />
+          {/* D-21: página 404 con salida (heurística: ayudar a recuperarse) */}
+          <Route path="*" element={
+            <section className="tarjeta vacio"><h1>Página no encontrada</h1>
+              <p className="nota">Revisa el enlace que te entregaron o vuelve al inicio.</p><a className="boton" href="/">Ir al inicio</a></section>} />
         </Routes>
       </main>
     </>

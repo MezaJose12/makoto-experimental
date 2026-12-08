@@ -46,15 +46,37 @@ const Burbuja = ({ quien, estudiante, children }) => (
 )
 
 // T2-07: barra de avance (una franja por voz: hecha, actual, pendiente)
+// D-21: es una barra de progreso real para los lectores de pantalla (antes, aria-label en un div sin rol)
 function Progreso({ pistas, actual, evaluando }) {
+  const hechas = actual - 1 + (evaluando ? 0.5 : 0)
   return (
-    <div className="progreso" aria-label={`Voz ${actual} de ${pistas.length}`}>
+    <div className="progreso" role="progressbar" aria-label="Voces" aria-valuemin={0} aria-valuemax={pistas.length}
+      aria-valuenow={hechas} aria-valuetext={`Voz ${actual} de ${pistas.length}, ${evaluando ? 'cuestionario' : 'escucha'}`}>
       {pistas.map((p) => (
         <span key={p.indice} className={p.indice < actual || (p.indice === actual && evaluando) ? 'hecho' : p.indice === actual ? 'actual' : ''} />
       ))}
     </div>
   )
 }
+
+// D-21 · Etapas del estudio siempre visibles (heurística de Nielsen: visibilidad del estado del sistema)
+const ETAPAS = ['Consentimiento', 'Sobre ti', 'Voces', 'Comparación']
+function Etapas({ actual, avance }) {
+  return (
+    <nav aria-label="Etapas del estudio">
+      <ol className="etapas">
+        {ETAPAS.map((e, i) => (
+          <li key={e} className={i < actual ? 'hecha' : i === actual ? 'actual' : ''} aria-current={i === actual ? 'step' : undefined}
+            style={i === actual && avance != null ? { '--avance': `${Math.round(avance * 100)}%` } : undefined}>
+            <span>{i + 1}. {e}</span>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )
+}
+const ETAPA_DE = { consentimiento: 0, perfil: 1, preparacion: 2, escucha: 2, evaluacion: 2, fin: 3, gracias: 4 }
+const TITULO_DE = { consentimiento: 'Consentimiento', perfil: 'Sobre ti', preparacion: 'Prueba de audio', escucha: 'Escucha', evaluacion: 'Cuestionario', fin: 'Comparación final', gracias: 'Gracias' }
 
 const MensajeError = ({ texto }) => texto ? <p role="alert" className="error">{texto}</p> : null
 
@@ -93,6 +115,17 @@ export default function ExperimentoView() {
     return () => document.removeEventListener('visibilitychange', alCambiar)
   }, [paso, sesion, actual])
 
+  // D-21: en cada paso la página vuelve arriba, cambia el título de la pestaña y el foco va al encabezado,
+  // para que el lector de pantalla anuncie la pantalla nueva (WCAG 2.4.2 y 2.4.3). Antes, al pasar a la
+  // siguiente voz en el celular, la página quedaba abajo, al final del cuestionario anterior.
+  useEffect(() => {
+    if (paso === 'cargando') return
+    document.title = `${TITULO_DE[paso] ?? 'Estudio'}${paso === 'escucha' || paso === 'evaluacion' ? ` · Voz ${actual}` : ''} · Makoto`
+    window.scrollTo(0, 0)
+    const h1 = document.querySelector('main h1')
+    if (h1) { h1.setAttribute('tabindex', '-1'); h1.focus({ preventScroll: true }) }
+  }, [paso, actual])
+
   // Retomar una sesión de esta pestaña
   useEffect(() => {
     const id = leerSesion()
@@ -127,6 +160,8 @@ export default function ExperimentoView() {
 
   async function alTerminarAudio() {
     setTerminada(true)
+    // D-21: al terminar el audio el foco pasa al botón «Evaluar esta voz» (el de reproducir queda deshabilitado)
+    requestAnimationFrame(() => document.getElementById('evaluar-voz')?.focus())
     try { await sesiones.finPista(sesion.sesionId, actual) }
     catch (e) { setError(`No se pudo registrar el final del audio: ${e.message}`) }
   }
@@ -140,27 +175,33 @@ export default function ExperimentoView() {
   const total = sesion?.pistas.length ?? 0
   const pista = sesion?.pistas[actual - 1]
 
-  if (paso === 'cargando') return <p className="nota centro">Cargando…</p>
+  if (paso === 'cargando') return <p className="nota centro" role="status">Cargando…</p>
+
+  // D-21: las etapas encabezan cada pantalla del estudio
+  const etapas = <Etapas actual={ETAPA_DE[paso]} avance={paso === 'escucha' || paso === 'evaluacion' ? (actual - 1 + (paso === 'evaluacion' ? 0.5 : 0)) / total : null} />
 
   // ── P1 · Consentimiento ──
   if (paso === 'consentimiento') return (
     <div className="pila">
-      <section className="tarjeta titulo-proyecto">
-        <h1>Efecto del género y la frecuencia vocal en la empatía percibida de un chatbot de apoyo emocional estudiantil</h1>
-        <p className="nota">Universidad de las Fuerzas Armadas ESPE · Ingeniería en Tecnologías de la Información</p>
-      </section>
-      <section className="tarjeta">
+      {etapas}
+      <section className="tarjeta consentimiento">
+        {/* D-21: el título largo del proyecto queda como antetítulo pequeño; el encabezado de la pantalla es el consentimiento */}
+        <p className="sobre">Universidad de las Fuerzas Armadas ESPE</p>
         <h1>{CONSENTIMIENTO.titulo}</h1>
+        <p className="nota">Efecto del género y la frecuencia vocal en la empatía percibida de un chatbot de apoyo emocional estudiantil · Ingeniería en Tecnologías de la Información</p>
         {/* D-07: qué hará, que es voluntario, que sus datos son anónimos y solo se usan estadísticamente */}
         {CONSENTIMIENTO.secciones.map((s) => (
           <div key={s.titulo}><h2>{s.titulo}</h2><p>{s.texto}</p></div>
         ))}
-        <div className="fila">
+        <div className="aceptar">
           <label className="check">
             <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
-            {CONSENTIMIENTO.aceptacion}
+            <span>{CONSENTIMIENTO.aceptacion}</span>
           </label>
-          <button disabled={!acepta || ocupado} onClick={aceptar}>{ocupado ? 'Conectando…' : 'Aceptar y comenzar'}</button>
+          <button className="principal" disabled={!acepta || ocupado} onClick={aceptar} aria-describedby={acepta ? undefined : 'falta-aceptar'}>
+            {ocupado ? 'Conectando…' : 'Aceptar y comenzar'}
+          </button>
+          {!acepta && <p id="falta-aceptar" className="nota ayuda">Marca la casilla para continuar.</p>}
         </div>
         <MensajeError texto={error} />
       </section>
@@ -168,26 +209,33 @@ export default function ExperimentoView() {
   )
 
   // ── D-17 · Perfil anónimo al inicio ──
-  if (paso === 'perfil') return items
-    ? <PerfilParticipante sesionId={sesion.sesionId} items={items} onGuardado={() => setPaso('preparacion')} />
-    : <><p className="nota centro">Cargando…</p><MensajeError texto={error} /></>
+  if (paso === 'perfil') return (
+    <div className="pila">
+      {etapas}
+      {items
+        ? <PerfilParticipante sesionId={sesion.sesionId} items={items} onGuardado={() => setPaso('preparacion')} />
+        : <p className="nota centro" role="status">Cargando…</p>}
+      <MensajeError texto={error} />
+    </div>
+  )
 
   // ── P2 · Prueba de audio y situación ──
   if (paso === 'preparacion') return (
     <div className="pila">
+      {etapas}
       <section className="tarjeta">
-        <h1>Antes de empezar: prueba tu audio</h1>
+        <h1>Antes de empezar</h1>
+        <h2>1. Prueba tu audio</h2>
         <p className="nota">Ponte audífonos o sube el volumen. Reproduce el sonido de prueba y confirma que lo escuchas con claridad.</p>
         <div className="fila">
-          <button className="secundario" onClick={tonoDePrueba}>▶ Reproducir sonido de prueba</button>
+          <button className="secundario" onClick={tonoDePrueba}><span aria-hidden="true">▶</span> Reproducir sonido de prueba</button>
           <label className="check"><input type="checkbox" checked={oye} onChange={(e) => setOye(e.target.checked)} /> Lo escucho con claridad</label>
         </div>
-      </section>
-      <section className="tarjeta">
-        <h1>La situación</h1>
+        <h2>2. La situación</h2>
         <p className="nota">Imagina que eres un estudiante y escribes este mensaje al asistente de apoyo. Luego escucharás {total} respuestas, cada una con una voz distinta. El contenido es el mismo: fíjate en cómo te hace sentir cada voz.</p>
         <Burbuja quien="Tú" estudiante>{ESCENARIO}</Burbuja>
-        <button disabled={!oye} onClick={() => setPaso('escucha')}>Escuchar la primera voz</button>
+        <button className="principal" disabled={!oye} onClick={() => setPaso('escucha')} aria-describedby={oye ? undefined : 'falta-oye'}>Escuchar la primera voz →</button>
+        {!oye && <p id="falta-oye" className="nota ayuda">Primero confirma que escuchas el sonido de prueba.</p>}
       </section>
     </div>
   )
@@ -195,17 +243,22 @@ export default function ExperimentoView() {
   // ── P3 · Escucha de la voz k ──
   if (paso === 'escucha') return (
     <div className="pila">
-      <Progreso pistas={sesion.pistas} actual={actual} evaluando={false} />
+      {etapas}
       <section className="tarjeta">
-        <p className="nota">{pista.etiqueta} de {total}</p>
+        <div className="voz-encabezado">
+          <h1>{pista.etiqueta} <span className="nota">de {total}</span></h1>
+        </div>
+        <Progreso pistas={sesion.pistas} actual={actual} evaluando={false} />
         <Burbuja quien="Tú" estudiante>{ESCENARIO}</Burbuja>
         <Burbuja quien={`Asistente · ${pista.etiqueta}`}>
           <ReproductorBloqueado key={pista.audioUrl} src={urlApi(pista.audioUrl)} onTerminado={alTerminarAudio}
             onEvento={(tipo, datos) => telemetria.enviar(sesion.sesionId, tipo, { pista: actual, ...datos })} />
         </Burbuja>
         <div className="fila">
-          <button disabled={!terminada} onClick={() => setPaso('evaluacion')}>Evaluar esta voz</button>
-          {!terminada && <span className="nota">Se activa al terminar el audio</span>}
+          <button id="evaluar-voz" className="principal" disabled={!terminada} onClick={() => setPaso('evaluacion')} aria-describedby={terminada ? undefined : 'falta-audio'}>
+            Evaluar esta voz →
+          </button>
+          {!terminada && <span id="falta-audio" className="nota">Se activa al terminar el audio</span>}
         </div>
         <MensajeError texto={error} />
       </section>
@@ -215,28 +268,39 @@ export default function ExperimentoView() {
   // ── P4 · Evaluación de la voz k (T2-08) ──
   if (paso === 'evaluacion') return (
     <div className="pila">
+      {etapas}
       <Progreso pistas={sesion.pistas} actual={actual} evaluando />
       {items
         ? <EvaluacionVoz key={actual} sesionId={sesion.sesionId} pista={pista} total={total} items={items} onEnviada={siguiente}
             conControl={actual === sesion.pistaControlAtencion} />
-        : <p className="nota centro">Cargando el cuestionario…</p>}
+        : <p className="nota centro" role="status">Cargando el cuestionario…</p>}
       <MensajeError texto={error} />
     </div>
   )
 
   // ── P5 · Comparación final y pregunta abierta (T2-08, D-17) ──
   if (paso === 'fin') return (
-    <ComparacionFinal sesionId={sesion.sesionId} pistas={sesion.pistas}
-      onTerminada={(c) => { olvidarSesion(); setCodigo(c); setPaso('gracias') }} />
+    <div className="pila">
+      {etapas}
+      <ComparacionFinal sesionId={sesion.sesionId} pistas={sesion.pistas}
+        onTerminada={(c) => { olvidarSesion(); setCodigo(c); setPaso('gracias') }} />
+    </div>
   )
 
   // ── P6 · Gracias (T2-08) ──
   return (
-    <section className="tarjeta">
-      <h1>¡Gracias por participar!</h1>
-      <p className="nota">Tus respuestas se guardaron de forma anónima. Tu código de participación es:</p>
-      <p className="codigo">{codigo}</p>
-      <p className="nota">Si el estrés académico te está afectando, Bienestar Estudiantil de tu universidad puede escucharte y orientarte.</p>
-    </section>
+    <div className="pila">
+      {etapas}
+      <section className="tarjeta centro">
+        <h1>¡Gracias por participar!</h1>
+        <p className="nota">Tus respuestas se guardaron de forma anónima. Tu código de participación es:</p>
+        <p className="codigo">{codigo}</p>
+        <p className="nota">Ya puedes cerrar esta página.</p>
+        <div className="apoyo">
+          <strong>Si el estrés académico te está afectando</strong>
+          <p className="nota ayuda">El área de Bienestar Estudiantil de tu universidad puede escucharte y orientarte.</p>
+        </div>
+      </section>
+    </div>
   )
 }

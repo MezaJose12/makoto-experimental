@@ -1,6 +1,6 @@
 # Decisiones del proyecto (Iteración 0 y posteriores)
 
-Estado al 06/12/2026 (D-16 recortada y D-18 agregadas en la consolidación del Sprint 3b; D-19 y D-20 planificadas el 08/12 para el Sprint 5). La versión del 25/11 está en el historial de Git. Cada decisión indica qué se eligió, por qué y dónde se aplica en el código.
+Estado al 06/12/2026 (D-16 recortada y D-18 agregadas en la consolidación del Sprint 3b; D-19 y D-20 planificadas el 08/12 para el Sprint 5; D-21 hecha el 08/12). La versión del 25/11 está en el historial de Git. Cada decisión indica qué se eligió, por qué y dónde se aplica en el código.
 
 Interfaces: Figma «Makoto · Interfaces» (https://www.figma.com/design/BnRPGTBOFFFJMNFhBsl04p). Contiene las pantallas P1–P6 del participante y A0–A5 del administrador.
 
@@ -24,6 +24,7 @@ Interfaces: Figma «Makoto · Interfaces» (https://www.figma.com/design/BnRPGTB
 | D-18 | Cómo se prueba (03/12) | **Sin pruebas locales.** En el PC solo se compila (`tools/verificar.ps1`: secretos, `dotnet test`, lint y build de la PWA, pytest); todo se prueba directamente en Render (rama `desarrollo` de Neon cuando hace falta). Se retiran Docker Compose, el Dockerfile local y la web-app de Voice Studio (T2-35), y las migraciones se compactan en una sola `ModeloInicial` (T2-34, 06/12; Neon solo tenía datos de prueba) | `tools/verificar.ps1`, `docs/ARQUITECTURA.md`, `Migrations/` |
 | D-19 | Voces con IA (08/12, Sprint 5) | **Planificada (14–16/12):** ElevenLabs y Gemini (Google AI Studio) generan voces desde el servidor, con las claves solo en Render (`ElevenLabs__ApiKey`, `GoogleAI__ApiKey`). Toda voz generada pasa por la certificación Praat de A4 antes de poder activarse en A2, y su origen se exporta en el CSV | Planificación v7, hoja «Sprint 5» (T2-37 a T2-41) |
 | D-20 | Asistente guía (08/12, Sprint 5) | **Planificada (17–19/12):** introducción oral e indicaciones dentro del formulario con un avatar animado. Voz y avatar configurables por el autor, con una voz predeterminada (generada con ElevenLabs, Gemini u otra). No se mide su influencia: es igual para todos los participantes de un estudio, nunca suena durante los estímulos ni lee ítems, se exporta en el CSV y se declara como limitación | Planificación v7, hoja «Sprint 5» (T2-42 a T2-46) |
+| D-21 | Diseño, accesibilidad y UX (08/12) | **Hecho:** sistema de diseño propio en `index.css` (tokens AA en claro y oscuro, tipografía del sistema porque la CSP no admite fuentes externas, foco visible, objetivos de 44 px). Heurísticas aplicadas: etapas del estudio siempre visibles, título de pestaña y foco por pantalla, vuelta arriba al cambiar de voz, pendientes marcadas solo tras intentar enviar (color + texto «Sin responder») con salto a la primera, barra de acciones fija, deslizador sin pulgar hasta responder (evita anclar en 50), subtítulo neutro en la cabecera. Verificado con axe-core (WCAG 2.2 AA) en 375 y 1280 px, claro y oscuro: 0 violaciones | `frontend/makoto-pwa/src` |
 
 ## D-05 · Estímulo
 

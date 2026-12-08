@@ -154,7 +154,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `README.md` | README de la plantilla de Vite (sin contenido propio) | 🧊 |
 | `src/main.jsx` | Monta React con el enrutador | T2-02 ✅ |
 | `src/App.jsx` | Barra «Makoto · Estudio de voz y empatía» y rutas: `/` Experimento, `/test`, `/admin` | T2-02, T2-07 ✅ |
-| `src/index.css` | Colores (los mismos tokens del Figma), tarjetas, burbujas, barra de progreso y reproductor. Modo oscuro | T2-02, T2-07 ✅ |
+| `src/index.css` | Sistema de diseño D-21: tokens de color con contraste AA (claro y oscuro), escala tipográfica, foco visible, objetivos táctiles de 44 px, etapas del estudio, barra de acciones fija y movimiento reducido | T2-02, T2-07, D-21 ✅ |
 | `src/services/api.js` | **Único** lugar que llama a la API: `sesiones.iniciar`, `obtener`, `finPista`, `telemetria.enviar` (con `keepalive`, sin errores visibles), `urlApi`, `admin.*` y `ApiError` (ProblemDetails) | T2-02, T2-07, T2-10 ✅ |
 | `src/modules/experimento/ExperimentoView.jsx` | Flujo del participante (Figma P1–P6; T2-08 agrega P4–P6):<br>1. consentimiento (en `/estudio`; D-17);<br>1b. perfil anónimo (D-17);<br>2. prueba de audio (tono Web Audio) y situación;<br>3. escucha de cada voz;<br>4. evaluación (aviso hasta T2-08);<br>5. fin.<br>Retoma la sesión de la pestaña. Lee `?codigo=` | T2-07 ✅ · P4–P6 ⏳ T2-08 |
 | `src/modules/experimento/ReproductorBloqueado.jsx` | Sin controles nativos; impide adelantar y cambiar la velocidad; quita los controles de la pantalla de bloqueo; avisa al terminar. T2-10: informa inicio con latencia, pausas, reanudaciones, fin, intentos bloqueados, cortes y errores (`onEvento`) | T2-07, T2-10 ✅ |
@@ -163,6 +163,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `src/modules/experimento/EvaluacionVoz.jsx` | P4: PETS barajado por voz (+ control de atención en la voz del medio), Calidez, Intención de uso, chequeos y comentario; valida que todo esté respondido; emite `TestSubmit` | T2-08, D-17 ✅ |
 | `src/modules/experimento/ComparacionFinal.jsx` | P5: ranking con ↑ ↓ y 5 s de cada voz, pregunta abierta y observaciones | T2-08, D-17 ✅ |
 | `src/modules/experimento/Escalas.jsx`, `opcionesTest.js` | Controles accesibles: deslizador 0–100 que empieza sin responder y opciones en fila (Likert 1–7) | T2-08 ✅ |
+| `src/modules/experimento/formulario.js` | D-21: lleva el foco y la vista a la primera pregunta sin responder al intentar enviar | D-21 ✅ |
 | `src/modules/test/TestView.jsx` | Marcador de posición de la ruta `/test` (el Test vive ahora dentro del flujo del Experimento) | 🧊 |
 | `src/modules/experimento/BienvenidaView.jsx` | D-17: raíz del sitio. Presenta el estudio, botón «Participar» (conserva `?codigo=`) y enlace discreto al panel | D-17 ✅ |
 | `src/modules/experimento/PerfilParticipante.jsx` | D-17: perfil anónimo al inicio (edad, sexo, carrera, semestre, experiencia) y PSS-4 | D-17 ✅ |

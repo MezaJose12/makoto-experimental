@@ -299,7 +299,7 @@ export default function VocesView() {
             <span className="nota">{datos.sesionesCompletas} sesiones completas · {datos.sesionesEnCurso} en curso</span>
           )}
         </div>
-        <div className="tabla-scroll">
+        <div className="tabla-scroll" tabIndex={0} role="region" aria-label="Voces del experimento (tabla desplazable)">
           <table className="tabla-voces">
             <thead>
               <tr>

@@ -32,10 +32,10 @@ export default function AccesoAdmin({ alEntrar }) {
         <label className="campo">Contraseña
           <input type="password" value={contrasena} onChange={(e) => setContrasena(e.target.value)} autoComplete="current-password" required />
         </label>
-        <button disabled={ocupado || !usuario.trim() || !contrasena}>{ocupado ? 'Entrando…' : 'Entrar'}</button>
+        <button className="principal" disabled={ocupado || !usuario.trim() || !contrasena}>{ocupado ? 'Entrando…' : 'Entrar'}</button>
       </form>
       {error && <p role="alert" className="error">{error}</p>}
-      <p className="nota">Tras 5 intentos fallidos se bloquea 1 minuto.</p>
+      <p className="nota ayuda">Tras 5 intentos fallidos se bloquea 1 minuto. Solo un administrador crea cuentas.</p>
     </section>
   )
 }
