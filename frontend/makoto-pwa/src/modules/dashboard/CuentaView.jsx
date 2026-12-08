@@ -82,14 +82,15 @@ function Usuarios({ token, usuario, alError }) {
       <h2>Usuarios del panel</h2>
       <p className="nota">No hay registro público: solo un administrador crea cuentas. «Investigador» es de solo lectura (cuotas, telemetría y CSV).</p>
       {!lista ? <p className="nota">Cargando…</p> : (
-        <table>
-          <thead><tr><th>Usuario</th><th>Rol</th><th>Creado</th><th>Estado</th><th></th></tr></thead>
+        // D-23: tarjetas en celular; la última columna tiene un encabezado para lectores de pantalla
+        <table className="tabla-tarjetas">
+          <thead><tr><th>Usuario</th><th>Rol</th><th>Creado</th><th>Estado</th><th><span className="vs-oculto">Acciones</span></th></tr></thead>
           <tbody>
             {lista.map((u) => (
               <tr key={u.id}>
-                <td>{u.usuario}</td><td>{u.rol}</td><td>{fecha(u.creadoUtc)}</td>
-                <td>{u.bloqueadoHastaUtc ? `Bloqueado hasta ${fecha(u.bloqueadoHastaUtc)}` : 'Activo'}</td>
-                <td>
+                <td data-label="Usuario">{u.usuario}</td><td data-label="Rol">{u.rol}</td><td data-label="Creado">{fecha(u.creadoUtc)}</td>
+                <td data-label="Estado">{u.bloqueadoHastaUtc ? `Bloqueado hasta ${fecha(u.bloqueadoHastaUtc)}` : 'Activo'}</td>
+                <td data-label="Acciones">
                   {u.usuario === usuario ? <span className="nota">(usted)</span>
                     : confirmar === u.id
                       ? <><button className="chico peligro" onClick={() => eliminar(u.id)}>Sí, eliminar</button> <button className="chico secundario" onClick={() => setConfirmar(null)}>No</button></>

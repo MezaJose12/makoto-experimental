@@ -166,6 +166,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `src/modules/experimento/formulario.js` | D-21: lleva el foco y la vista a la primera pregunta sin responder al intentar enviar | D-21 ✅ |
 | `src/modules/experimento/borrador.js` | D-22: borradores de los cuestionarios en `sessionStorage` (recargar no borra respuestas) | D-22 ✅ |
 | `src/modules/dashboard/EstudioView.jsx` | D-22: pantalla «Estudio y QR»: códigos del estudio y de prueba, meta, enlaces y QR (librería `qrcode`, se carga solo en esta pantalla) | D-22 ✅ |
+| `src/modules/dashboard/DetalleSesion.jsx` | D-23: línea de tiempo de la telemetría de una sesión, en un diálogo desde «Sesiones recientes» | D-23 ✅ |
 | `src/modules/test/TestView.jsx` | Marcador de posición de la ruta `/test` (el Test vive ahora dentro del flujo del Experimento) | 🧊 |
 | `src/modules/experimento/BienvenidaView.jsx` | D-17: raíz del sitio. Presenta el estudio, botón «Participar» (conserva `?codigo=`) y enlace discreto al panel | D-17 ✅ |
 | `src/modules/experimento/PerfilParticipante.jsx` | D-17: perfil anónimo al inicio (edad, sexo, carrera, semestre, experiencia) y PSS-4 | D-17 ✅ |
@@ -207,6 +208,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `revision/telemetria.sql` | Consultas de telemetría: resumen por sesión, pistas no válidas y línea de tiempo | T2-10 ✅ |
 | `verificar.ps1` | Reemplaza a la CI antes de cada push:<br>1. secretos;<br>2. `dotnet test`;<br>3. lint y compilación de la PWA;<br>4. `pytest`.<br>T2-35: sin Docker Compose ni imagen (sin pruebas locales, D-18) | D-14 ✅ · T2-35 |
 | `carga/carga.mjs` | Prueba de carga (Node 22): N participantes en paralelo con el flujo completo; p50, p95 y errores por endpoint. Solo contra la rama `desarrollo` de Neon | T2-21 ✅ |
+| `analisis/analisis.py`, `analisis/datos_sinteticos.py`, `analisis/requirements.txt` | T1-18 · D-23: informe del CSV (exclusiones, α/ω, chequeos, ANOVA de medidas repetidas 2 × 3, modelo mixto, orden, ranking) y generador de datos sintéticos para ensayar | D-23 ✅ |
 
 ## `Modulo_Extraccion/` · Voice Studio, clonación de voz (D-15, Tarjeta 3)
 

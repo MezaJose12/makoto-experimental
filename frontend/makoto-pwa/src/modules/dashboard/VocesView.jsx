@@ -300,7 +300,8 @@ export default function VocesView() {
           )}
         </div>
         <div className="tabla-scroll" tabIndex={0} role="region" aria-label="Voces del experimento (tabla desplazable)">
-          <table className="tabla-voces">
+          {/* D-23: en celular cada fila se muestra como tarjeta (data-label = encabezado de la columna) */}
+          <table className="tabla-voces tabla-tarjetas">
             <thead>
               <tr>
                 <th>Etiqueta</th><th>Código</th><th>Origen</th><th>F0 medido</th><th>Duración</th>
@@ -312,25 +313,25 @@ export default function VocesView() {
                 const activa = activas.has(v.id)
                 return (
                   <tr key={v.id} className={activa ? '' : 'inactiva'}>
-                    <td>{etiquetas.get(v.id) ?? '—'}</td>
-                    <td>
+                    <td data-label="Etiqueta">{etiquetas.get(v.id) ?? '—'}</td>
+                    <td data-label="Código">
                       <strong>{v.codigo}</strong>
                       {v.nombre && <><br /><small className="nota">{v.nombre}</small></>}
                     </td>
-                    <td>{origen(v)}</td>
-                    <td title={v.f0ObjetivoHz ? `Objetivo ${num(v.f0ObjetivoHz, 0)} Hz` : undefined}>
+                    <td data-label="Origen">{origen(v)}</td>
+                    <td data-label="F0 medido" title={v.f0ObjetivoHz ? `Objetivo ${num(v.f0ObjetivoHz, 0)} Hz` : undefined}>
                       {v.f0MedidoHz != null ? `${num(v.f0MedidoHz)} Hz` : '—'}
                     </td>
-                    <td>{v.duracionSegundos != null ? `${num(v.duracionSegundos)} s` : '—'}</td>
-                    <td><Estado voz={v} /></td>
-                    <td>
+                    <td data-label="Duración">{v.duracionSegundos != null ? `${num(v.duracionSegundos)} s` : '—'}</td>
+                    <td data-label="Certificación"><Estado voz={v} /></td>
+                    <td data-label="Activa">
                       <label className="interruptor" title={v.certificada ? '' : 'Solo se activan voces certificadas'}>
                         <input type="checkbox" checked={activa} onChange={() => alternar(v.id)}
                                disabled={!esAdmin || (!v.certificada && !activa)} aria-label={`Activar ${v.codigo}`} />
                         <span />
                       </label>
                     </td>
-                    <td>
+                    <td data-label="Acciones">
                       <div className="vs-acciones">
                         <Escuchar token={token} voz={v} />
                         {esAdmin && (

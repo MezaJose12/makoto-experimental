@@ -363,3 +363,29 @@ a.boton.chico { min-height: 36px; padding: 4px 12px; font-size: .85rem; }
   body, .contenido { background: #fff; padding: 0; }
   .tarjeta { box-shadow: none; break-inside: avoid; }
 }
+
+/* ── D-23: detalle de sesión (diálogo ancho) ── */
+.dialogo-ancho { max-width: min(960px, calc(100vw - 24px)); width: 100%; max-height: calc(100vh - 48px); }
+.dialogo-ancho .vs-cabecera h2 { margin: 0; }
+.dialogo-ancho td.nota { font-size: .8rem; }
+
+/* ── D-23: navegación del panel y tablas como tarjetas en celular ── */
+.panel-cabecera { max-width: 1120px; margin: 0 auto 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.panel-cabecera .sesion-admin { margin: 0; max-width: none; }
+.pestanas { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: -4px; }
+.pestanas a { display: inline-flex; align-items: center; min-height: var(--toque); padding: 8px 14px; border-radius: 10px; white-space: nowrap;
+  color: var(--suave); text-decoration: none; font-weight: 600; font-size: .92rem; }
+.pestanas a:hover { color: var(--texto); background: var(--superficie-2); }
+.pestanas a.active { color: var(--acento); background: var(--acento-suave); }
+input[type=url], input[type=email], input[type=search], input[type=date] {
+  min-height: var(--toque); padding: 10px 12px; border: 1.5px solid var(--borde-fuerte); border-radius: 10px; background: var(--superficie);
+}
+@media (max-width: 640px) {
+  .tabla-tarjetas thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tabla-tarjetas, .tabla-tarjetas tbody, .tabla-tarjetas tr, .tabla-tarjetas td { display: block; width: 100%; }
+  .tabla-tarjetas tr { border: 1.5px solid var(--borde); border-radius: var(--radio); padding: 6px 12px; margin-bottom: 10px; background: var(--superficie); }
+  .tabla-tarjetas td { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 0; padding: 6px 0; text-align: right; }
+  .tabla-tarjetas td + td { border-top: 1px solid var(--borde); }
+  .tabla-tarjetas td::before { content: attr(data-label); font-size: .78rem; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; text-align: left; }
+  .tabla-tarjetas .vs-acciones { justify-content: flex-end; }
+}

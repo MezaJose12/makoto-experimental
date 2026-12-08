@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { admin } from '../../services/api.js'
+import DetalleSesion from './DetalleSesion.jsx'
 
 // T2-12 · Dashboard A1 (Figma): indicadores, «Descargar resultados (CSV)», las tarjetas de acción (3 desde T2-32),
 // cuotas en vivo por voz, contrabalanceo voz × posición y sesiones recientes. Se actualiza cada 30 s.
@@ -50,7 +51,9 @@ export default function DashboardView() {
   const { token, rol, salir } = useOutletContext()
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState('')
-  const [descargando, setDescargando] = useState(null)   // D-22: 'estudio' | 'prueba' | null
+  const [descargando, setDescargando] = useState(null)
+  const [detalle, setDetalle] = useState(null)   // D-23: sesión abierta en el detalle de telemetría
+  const cerrarDetalle = useCallback(() => setDetalle(null), [])   // D-22: 'estudio' | 'prueba' | null
 
   const alFallar = useCallback((err) => {
     if (err.status === 401) salir()
@@ -192,6 +195,7 @@ export default function DashboardView() {
       {datos && (
         <section className="tarjeta ancha">
           <h2>Sesiones recientes</h2>
+          <p className="nota">Toca el código de una sesión para ver su línea de tiempo (pausas, cortes, salidas de la página y verificación de cada voz).</p>
           {datos.telemetria.length === 0 ? <p className="nota">Aún no hay sesiones.</p> : (
             <div className="tabla-scroll" tabIndex={0} role="region" aria-label="Sesiones recientes (tabla desplazable)">
               <table>
@@ -199,7 +203,13 @@ export default function DashboardView() {
                 <tbody>
                   {datos.telemetria.map((t) => (
                     <tr key={t.sesionId} className={t.esPrueba ? 'fila-prueba' : ''}>
-                      <td>{t.codigoParticipante}{t.esPrueba && <span className="etiqueta-prueba">prueba</span>}</td><td>{ESTADOS[t.estado] ?? t.estado}</td><td>{fecha(t.inicioUtc)}</td>
+                      <td>
+                        {/* D-23: abre la línea de tiempo de la sesión */}
+                        <button type="button" className="enlace" onClick={() => setDetalle(t)} aria-label={`Ver eventos de la sesión ${t.codigoParticipante}`}>
+                          {t.codigoParticipante}
+                        </button>
+                        {t.esPrueba && <span className="etiqueta-prueba">prueba</span>}
+                      </td><td>{ESTADOS[t.estado] ?? t.estado}</td><td>{fecha(t.inicioUtc)}</td>
                       <td>{t.pistasVerificadas}/{t.totalPistas}</td><td>{t.intentosAdelantar}</td><td>{t.salidasDePagina}</td>
                       <td>{t.latenciaInicioMediaMs != null ? `${Math.round(t.latenciaInicioMediaMs)} ms` : '—'}</td>
                     </tr>
@@ -210,6 +220,7 @@ export default function DashboardView() {
           )}
         </section>
       )}
+      {detalle && <DetalleSesion token={token} sesion={detalle} onCerrar={cerrarDetalle} alFallar={alFallar} />}
     </div>
   )
 }

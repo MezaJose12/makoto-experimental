@@ -197,7 +197,7 @@ Ningún F0 cae en la banda ambigua de 145–165 Hz.
 
 ## Sesiones de prueba y ajustes del estudio (D-22)
 
-- **Panel → «Estudio y QR»** (`/admin/estudio`): código del estudio, código de prueba y meta. Se aplican al instante, sin desplegar; muestra el enlace y el QR de cada código (copiar, descargar PNG, imprimir). El Investigador solo los ve.
+- **Panel → pestaña «Estudio»** (`/admin/estudio`): código del estudio, código de prueba y meta. Se aplican al instante, sin desplegar; muestra el enlace y el QR de cada código (copiar, descargar PNG, imprimir). El Investigador solo los ve.
 - **Sesiones de prueba:** quien abre `/?codigo=<código de prueba>` ve «Sesión de prueba» arriba. Su sesión no ocupa filas del cuadrado latino ni cuenta en el Dashboard o el CSV principal; el Dashboard muestra cuántas hay y «Descargar su CSV» (`/api/admin/exportar.csv?prueba=true`). Úselo en la demo, el piloto y los ensayos: ya no hace falta vaciar Neon.
 - **Participante:** si recarga a mitad de un cuestionario, recupera sus respuestas (borrador en la pestaña). Puede pulsar «Salir del estudio» (con confirmación): la sesión se cierra y no entra en los resultados. Si la sesión expiró (30 min sin actividad), ve una pantalla que lo explica y puede empezar de nuevo.
 
@@ -206,6 +206,18 @@ Ningún F0 cae en la banda ambigua de 145–165 Hz.
 dotnet ef migrations add SesionesDePrueba --project backend/Makoto.Api
 ```
 Agrega la columna `es_prueba` (por defecto `false`) a `sesiones_experimentales`; se aplica sola al arrancar en Render.
+
+## Análisis de resultados (T1-18 · D-23)
+
+`tools/analisis/analisis.py` lee el CSV del Dashboard y escribe `informe.md` y la figura `pets_genero_f0.png` en la carpeta de salida: muestra y exclusiones, fiabilidad (α y ω de PETS, ER, UT y Calidez; Spearman-Brown de Intención; correlación ítem-total), chequeos de manipulación (aciertos de género, tono por nivel de F0 con Friedman), ANOVA de medidas repetidas 2 × 3 con η²p, modelo mixto (intercepto por participante, posición y PSS-4) y efecto de orden, ranking y palabras clave de la pregunta abierta.
+
+```powershell
+py -3.12 -m venv .venv-analisis
+.venv-analisis\Scripts\python.exe -m pip install -r tools/analisis/requirements.txt
+.venv-analisis\Scripts\python.exe tools/analisis/analisis.py makoto-prueba-2026-12-08.csv --salida informe-piloto
+```
+
+Para ensayar sin datos: `python tools/analisis/datos_sinteticos.py --n 36 --salida sintetico.csv` (valores inventados: **nunca** los reporte). Los CSV y los informes con datos de participantes **no se suben a Git**.
 
 ## Diseño y accesibilidad (D-21)
 

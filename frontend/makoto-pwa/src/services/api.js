@@ -86,6 +86,8 @@ export const admin = {
   resumen: (token) => request('/api/admin/resumen', conClave(token)),
   balance: (token) => request('/api/admin/balance', conClave(token)),
   telemetria: (token) => request('/api/admin/telemetria', conClave(token)),
+  // D-23: línea de tiempo de una sesión (todos sus eventos)
+  eventos: (token, sesionId) => request(`/api/admin/telemetria/${sesionId}`, conClave(token)),
   // D-22: prueba = true descarga solo las sesiones de prueba (piloto, demo)
   csv: (token, prueba = false) => blobConClave(`/api/admin/exportar.csv${prueba ? '?prueba=true' : ''}`, token),
 }

@@ -48,3 +48,8 @@ Modulo_Extraccion/data/
 *.pt
 *.ckpt
 *.safetensors
+
+# D-23: datos de participantes y resultados del análisis: nunca en Git
+*.csv
+informe-*/
+.venv-analisis/
