@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text;
 using Makoto.Api.Models;
 using Makoto.Api.Data;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +21,8 @@ public sealed class EstimulosNoDisponiblesException()
 /// ocurre dentro de una transacción con un candado de PostgreSQL: si llegan varios participantes
 /// a la vez se atienden de uno en uno y dos sesiones nunca toman la misma plaza.
 /// </summary>
-public class AsignadorCondiciones(MakotoDbContext db, IConfiguration configuracion)
+// D-22: los códigos del estudio y de prueba vienen de AjustesEstudio (editables desde el panel)
+public class AsignadorCondiciones(MakotoDbContext db, IConfiguration configuracion, AjustesEstudio ajustes)
 {
     // Identificador arbitrario del candado de PostgreSQL (pg_advisory_xact_lock) usado solo por el Asignador
     private const long ClaveCandado = 7_231_001;
@@ -34,19 +34,13 @@ public class AsignadorCondiciones(MakotoDbContext db, IConfiguration configuraci
     public int ReservaMinutos => configuracion.GetValue("Estudio:ReservaMinutos", 30);
 
     /// <summary>
-    /// Si Estudio:CodigoAcceso está configurado, solo quien lo conoce (se entrega en el laboratorio)
-    /// puede iniciar una sesión. Evita que personas ajenas al estudio llenen las cuotas.
+    /// Si hay código del estudio configurado, solo quien lo conoce (se entrega en el laboratorio) puede
+    /// iniciar una sesión: evita que personas ajenas llenen las cuotas. D-22: el código de prueba crea
+    /// sesiones marcadas como prueba.
     /// </summary>
-    public bool CodigoAccesoValido(string? recibido)
-    {
-        var esperado = configuracion["Estudio:CodigoAcceso"];
-        if (string.IsNullOrEmpty(esperado))
-            return true;
-        return recibido is not null &&
-               CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(esperado), Encoding.UTF8.GetBytes(recibido));
-    }
+    public TipoAcceso ValidarCodigo(string? recibido) => ajustes.Validar(recibido);
 
-    public async Task<SesionExperimental> IniciarAsync(string consentimientoVersion, CancellationToken ct = default)
+    public async Task<SesionExperimental> IniciarAsync(string consentimientoVersion, bool esPrueba = false, CancellationToken ct = default)
     {
         // Con EnableRetryOnFailure, EF Core exige que una transacción propia vaya dentro de la estrategia
         // de ejecución: si Neon corta la conexión, se reintenta la operación completa.
@@ -86,7 +80,8 @@ public class AsignadorCondiciones(MakotoDbContext db, IConfiguration configuraci
             var previas = await db.Sesiones
                 .Where(s => (s.Estado == EstadoSesion.Completada || s.Estado == EstadoSesion.Iniciada
                              || s.Estado == EstadoSesion.EnAudio)
-                            && s.OrdenCondiciones.Length == n)
+                            && s.OrdenCondiciones.Length == n
+                            && !s.EsPrueba)   // D-22: las sesiones de prueba no ocupan filas
                 .Select(s => new { s.FilaOrden, s.OrdenCondiciones })
                 .ToListAsync(ct);
             var usadas = previas
@@ -113,6 +108,7 @@ public class AsignadorCondiciones(MakotoDbContext db, IConfiguration configuraci
                 ConsentimientoUtc = ahora,
                 InicioUtc = ahora,
                 ReservadaHastaUtc = ahora.AddMinutes(ReservaMinutos),
+                EsPrueba = esPrueba,   // D-22
             };
             db.Sesiones.Add(sesion);
             await db.SaveChangesAsync(ct);

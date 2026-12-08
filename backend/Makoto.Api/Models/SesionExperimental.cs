@@ -25,6 +25,10 @@ public class SesionExperimental
     public DateTime InicioUtc { get; set; }
     public DateTime? FinUtc { get; set; }
 
+    // D-22: sesión de prueba (demo, piloto, ensayo): entró con Estudio:CodigoPrueba. No cuenta en el
+    // cuadrado latino, ni en el Dashboard, ni en el CSV principal (se exporta aparte con ?prueba=true).
+    public bool EsPrueba { get; set; }
+
     public CondicionVocal CondicionVocal { get; set; } = null!;
     public DatosParticipante? DatosParticipante { get; set; }
     // T2-08: una evaluación por voz (antes una por sesión)

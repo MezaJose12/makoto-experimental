@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { sesiones, telemetria, ApiError } from '../../services/api.js'
 import { Deslizador, Opciones } from './Escalas.jsx'
 import { irAPrimeraPendiente } from './formulario.js'
+import { leerBorrador, guardarBorrador, borrarBorrador } from './borrador.js'
 import { LIKERT_7 } from './opcionesTest.js'
 
 // T2-08 · Cuestionario de UNA voz (Figma P4, docs/instrumentos.md):
@@ -21,16 +22,28 @@ const barajar = (lista) => {
 }
 
 export default function EvaluacionVoz({ sesionId, pista, total, items, onEnviada, conControl = false }) {
+  // D-22: si hay un borrador de esta voz (recargó la página), se recuperan sus respuestas y el mismo orden de PETS
+  const parte = `voz-${pista.indice}`
+  const [borrador] = useState(() => leerBorrador(sesionId, parte))
   // El orden de PETS se baraja una sola vez por voz (como en la escala original) y se informa en la telemetría
-  const [pets] = useState(() => barajar(items.filter((i) => i.instrumento === 'PETS' || (conControl && i.instrumento === 'CONTROL'))))
+  const [pets] = useState(() => {
+    const disponibles = items.filter((i) => i.instrumento === 'PETS' || (conControl && i.instrumento === 'CONTROL'))
+    const guardado = borrador?.ordenPets?.map((id) => disponibles.find((i) => i.id === id)).filter(Boolean)
+    return guardado?.length === disponibles.length ? guardado : barajar(disponibles)
+  })
   const calidez = items.filter((i) => i.instrumento === 'CALIDEZ')
   const intencion = items.filter((i) => i.instrumento === 'INTENCION')
   // D-17: solo los ítems de esta voz (el PSS-4 se respondió en el perfil)
   const deEstaVoz = [...pets, ...calidez, ...intencion]
-  const [inicio] = useState(() => Date.now())
-  const [valores, setValores] = useState({})
-  const [chk, setChk] = useState({ generoPercibido: null, tono: null, naturalidad: null, escuchaCompleta: null })
-  const [comentario, setComentario] = useState('')
+  const [inicio] = useState(() => borrador?.inicio ?? Date.now())
+  const [valores, setValores] = useState(() => borrador?.valores ?? {})
+  const [chk, setChk] = useState(() => borrador?.chk ?? { generoPercibido: null, tono: null, naturalidad: null, escuchaCompleta: null })
+  const [comentario, setComentario] = useState(() => borrador?.comentario ?? '')
+
+  // D-22: cada cambio se guarda como borrador de esta pestaña
+  useEffect(() => {
+    guardarBorrador(sesionId, parte, { ordenPets: pets.map((i) => i.id), inicio, valores, chk, comentario })
+  }, [sesionId, parte, pets, inicio, valores, chk, comentario])
   const [error, setError] = useState(null)
   const [enviando, setEnviando] = useState(false)
   // D-21: las pendientes se marcan solo después del primer intento de envío
@@ -59,6 +72,7 @@ export default function EvaluacionVoz({ sesionId, pista, total, items, onEnviada
         pista: pista.indice,
         detalles: { ordenPets: pets.map((i) => i.codigo).join(','), duracionSeg: segundosDesde(inicio) },
       })
+      borrarBorrador(sesionId, parte)
       onEnviada()
     } catch (e) {
       setError(e instanceof ApiError && e.status === 409 ? e.message : `No se pudo guardar: ${e.message}`)

@@ -164,6 +164,8 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `src/modules/experimento/ComparacionFinal.jsx` | P5: ranking con ↑ ↓ y 5 s de cada voz, pregunta abierta y observaciones | T2-08, D-17 ✅ |
 | `src/modules/experimento/Escalas.jsx`, `opcionesTest.js` | Controles accesibles: deslizador 0–100 que empieza sin responder y opciones en fila (Likert 1–7) | T2-08 ✅ |
 | `src/modules/experimento/formulario.js` | D-21: lleva el foco y la vista a la primera pregunta sin responder al intentar enviar | D-21 ✅ |
+| `src/modules/experimento/borrador.js` | D-22: borradores de los cuestionarios en `sessionStorage` (recargar no borra respuestas) | D-22 ✅ |
+| `src/modules/dashboard/EstudioView.jsx` | D-22: pantalla «Estudio y QR»: códigos del estudio y de prueba, meta, enlaces y QR (librería `qrcode`, se carga solo en esta pantalla) | D-22 ✅ |
 | `src/modules/test/TestView.jsx` | Marcador de posición de la ruta `/test` (el Test vive ahora dentro del flujo del Experimento) | 🧊 |
 | `src/modules/experimento/BienvenidaView.jsx` | D-17: raíz del sitio. Presenta el estudio, botón «Participar» (conserva `?codigo=`) y enlace discreto al panel | D-17 ✅ |
 | `src/modules/experimento/PerfilParticipante.jsx` | D-17: perfil anónimo al inicio (edad, sexo, carrera, semestre, experiencia) y PSS-4 | D-17 ✅ |

@@ -38,6 +38,8 @@ builder.Services.AddSingleton(new AudiosOptions(rutaAudios));
 
 // T2-05: Asignador de condiciones (balanceo 2×3 con candado de PostgreSQL), uno por solicitud
 builder.Services.AddScoped<AsignadorCondiciones>();
+// D-22: códigos del estudio y de prueba y meta, editables desde el panel (en memoria; se cargan al arrancar)
+builder.Services.AddSingleton<AjustesEstudio>();
 
 // D-16: voces dinámicas (pantallas A2–A4). Los MP3 viven en Neon y se guardan en memoria por su huella;
 // las pistas subidas se miden y certifican con tools/audio-pipeline/procesar.py (Python + Praat).
@@ -138,6 +140,8 @@ if (app.Configuration.GetValue("Database:AplicarMigraciones", true))
     await SincronizadorCertificacion.SincronizarAsync(db, rutaAudios, app.Logger);
     // T2-20: crea (o restablece) la cuenta del panel con Admin:ContrasenaInicial
     await SembradorAdministrador.SembrarAsync(scope.ServiceProvider, app.Configuration, app.Logger);
+    // D-22: ajustes del estudio guardados desde el panel (si no hay, valen los de Render)
+    await app.Services.GetRequiredService<AjustesEstudio>().CargarAsync(db);
 }
 
 if (app.Environment.IsDevelopment())
@@ -149,7 +153,7 @@ else
     app.UseHsts();
 
     // T2-18: avisos en el log de Render si la configuración deja el estudio abierto
-    if (string.IsNullOrEmpty(app.Configuration["Estudio:CodigoAcceso"]))
+    if (string.IsNullOrEmpty(app.Services.GetRequiredService<AjustesEstudio>().CodigoAcceso))
         app.Logger.LogWarning("Estudio:CodigoAcceso está vacío: cualquiera que tenga la URL puede crear sesiones y llenar las cuotas.");
     // T2-20: sin Jwt:Clave nadie puede iniciar sesión en el panel
     if (!app.Services.GetRequiredService<TokenAdmin>().Configurado)

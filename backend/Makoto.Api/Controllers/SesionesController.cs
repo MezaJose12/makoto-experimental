@@ -45,17 +45,19 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
                 detail: "Para participar debe aceptar el consentimiento informado.", statusCode: StatusCodes.Status400BadRequest);
 
         // T2-05: código del estudio (si está configurado) para que personas ajenas no llenen las cuotas
-        if (!asignador.CodigoAccesoValido(request.CodigoAcceso))
+        // D-22: el código de prueba (demo, piloto) crea una sesión marcada que no cuenta en el estudio
+        var acceso = asignador.ValidarCodigo(request.CodigoAcceso);
+        if (acceso == TipoAcceso.Invalido)
             return Problem(title: "Código de acceso inválido",
                 detail: "Solicite el código del estudio a la persona que coordina la sesión.", statusCode: StatusCodes.Status403Forbidden);
 
         try
         {
-            var sesion = await asignador.IniciarAsync(request.ConsentimientoVersion, ct);
+            var sesion = await asignador.IniciarAsync(request.ConsentimientoVersion, acceso == TipoAcceso.Prueba, ct);
             // T2-07: la respuesta no revela las condiciones; cada audio se pide por su posición
             var total = sesion.OrdenCondiciones.Length;
             var respuesta = new IniciarSesionResponse(sesion.Id, sesion.Estado, Pistas(sesion.Id, total), sesion.PistasEscuchadas,
-                PerfilCompleto: false, PistaControlAtencion: CatalogoInstrumentos.PistaControlAtencion(total));
+                PerfilCompleto: false, PistaControlAtencion: CatalogoInstrumentos.PistaControlAtencion(total), EsPrueba: sesion.EsPrueba);
             return CreatedAtAction(nameof(Obtener), new { id = sesion.Id }, respuesta);
         }
         catch (EstimulosNoDisponiblesException ex)
@@ -76,13 +78,13 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
             // T2-08: cuántas voces evaluó (para retomar en la evaluación pendiente o en la comparación final)
             // D-17: y si ya completó el perfil anónimo del inicio
             .Select(s => new { s.Id, s.Estado, Total = s.OrdenCondiciones.Length, s.PistasEscuchadas, Evaluadas = s.Evaluaciones.Count,
-                               Perfil = s.DatosParticipante != null })
+                               Perfil = s.DatosParticipante != null, s.EsPrueba })
             .SingleOrDefaultAsync(ct);
 
         return sesion is null
             ? NotFound()
             : new EstadoSesionResponse(sesion.Id, sesion.Estado, Pistas(sesion.Id, sesion.Total), sesion.PistasEscuchadas, sesion.Evaluadas,
-                sesion.Perfil, CatalogoInstrumentos.PistaControlAtencion(sesion.Total));
+                sesion.Perfil, CatalogoInstrumentos.PistaControlAtencion(sesion.Total), sesion.EsPrueba);
     }
 
     /// <summary>Entrega el audio de la pista <paramref name="indice"/> (1, 2, …) de esta sesión.</summary>
@@ -428,5 +430,29 @@ public class SesionesController(MakotoDbContext db, AsignadorCondiciones asignad
             return Problem(title: "Sesión cerrada", detail: "Esta sesión ya se finalizó.", statusCode: StatusCodes.Status409Conflict);
         }
         return Ok(new FinalizarResponse(sesion.CodigoParticipante));
+    }
+
+    /// <summary>
+    /// D-22 · El participante decide salir del estudio («Salir del estudio» en la PWA). La sesión pasa a
+    /// Expirada: libera su fila del cuadrado latino y no entra al CSV (solo se exportan las completas).
+    /// </summary>
+    [HttpPost("{id:guid}/abandonar")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Abandonar(Guid id, CancellationToken ct)
+    {
+        var sesion = await db.Sesiones.SingleOrDefaultAsync(s => s.Id == id, ct);
+        if (sesion is null)
+            return NotFound();
+        if (sesion.Estado == EstadoSesion.Completada)
+            return Problem(title: "Sesión cerrada", detail: "Esta sesión ya se finalizó.", statusCode: StatusCodes.Status409Conflict);
+        if (sesion.Estado != EstadoSesion.Expirada)
+        {
+            sesion.Estado = EstadoSesion.Expirada;
+            sesion.FinUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
+        return NoContent();
     }
 }

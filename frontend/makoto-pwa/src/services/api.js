@@ -17,6 +17,9 @@ async function request(path, { method = 'GET', body, headers = {} } = {}) {
   })
   const isJson = response.headers.get('content-type')?.includes('json')
   const data = isJson ? await response.json() : null
+  // D-22: si el servidor dice que la sesión del participante se cerró (expiró o terminó), la PWA lo avisa una vez
+  if (response.status === 409 && data?.title === 'Sesión cerrada' && path.startsWith('/api/sesiones/'))
+    window.dispatchEvent(new CustomEvent('makoto:sesion-cerrada'))
   if (!response.ok) throw new ApiError(response.status, data)
   return data
 }
@@ -35,6 +38,8 @@ export const sesiones = {
   evaluarPista: (id, indice, evaluacion) =>
     request(`/api/sesiones/${id}/pistas/${indice}/evaluacion`, { method: 'POST', body: evaluacion }),
   finalizar: (id, cierre) => request(`/api/sesiones/${id}/finalizar`, { method: 'POST', body: cierre }),
+  // D-22: el participante decide salir; la sesión se cierra y no entra en los resultados
+  abandonar: (id) => request(`/api/sesiones/${id}/abandonar`, { method: 'POST' }),
 }
 
 // T2-10: telemetría. Nunca interrumpe al participante: si falla la red, el evento se pierde en silencio.
@@ -81,7 +86,14 @@ export const admin = {
   resumen: (token) => request('/api/admin/resumen', conClave(token)),
   balance: (token) => request('/api/admin/balance', conClave(token)),
   telemetria: (token) => request('/api/admin/telemetria', conClave(token)),
-  csv: (token) => blobConClave('/api/admin/exportar.csv', token),
+  // D-22: prueba = true descarga solo las sesiones de prueba (piloto, demo)
+  csv: (token, prueba = false) => blobConClave(`/api/admin/exportar.csv${prueba ? '?prueba=true' : ''}`, token),
+}
+
+// D-22: ajustes del estudio (códigos y meta) sin volver a desplegar
+export const estudio = {
+  obtener: (token) => request('/api/admin/estudio', conClave(token)),
+  guardar: (token, datos) => request('/api/admin/estudio', { method: 'PUT', body: datos, ...conClave(token) }),
 }
 
 // ── D-15 · Voice Studio (A5 «Voz a partir de un audio») ──

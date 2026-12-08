@@ -19,7 +19,8 @@ public sealed record TelemetriaSesionResponse(
     Guid SesionId, string CodigoParticipante, EstadoSesion Estado, DateTime InicioUtc,
     int TotalPistas, int PistasEscuchadas, int PistasVerificadas, int Eventos,
     int IntentosAdelantar, int IntentosVelocidad, int Pausas, int SalidasDePagina, int Cortes,
-    double? LatenciaInicioMediaMs);
+    double? LatenciaInicioMediaMs,
+    bool EsPrueba = false);   // D-22
 
 /// <summary>Un evento tal como se guardó (para revisar una sesión concreta).</summary>
 public sealed record EventoResponse(
@@ -36,7 +37,22 @@ public sealed record ResumenResponse(
     int MetaParticipantes,                 // Estudio:MetaParticipantes (0 = sin meta definida)
     int ExcluidosAtencion,                 // D-17: sesiones completas con ATN_1 < 90
     double? DuracionMediaMin,              // de las sesiones completas
-    DateTime? UltimaSesionUtc, DateTime GeneradoUtc);
+    DateTime? UltimaSesionUtc, DateTime GeneradoUtc,
+    int SesionesPrueba = 0);               // D-22: sesiones con el código de prueba (no cuentan arriba)
+
+// ── D-22 · Ajustes del estudio (pantalla «Estudio» del panel) ──
+
+/// <summary>Códigos y meta vigentes. DesdePanel = false: todavía valen los de Render.</summary>
+public sealed record EstudioResponse(string CodigoAcceso, string CodigoPrueba, int MetaParticipantes, bool DesdePanel);
+
+/// <summary>Solo Admin. Códigos de 4 a 40 letras, números, guion o guion bajo; el de prueba distinto del de estudio.</summary>
+public sealed record EstudioRequest(
+    [System.ComponentModel.DataAnnotations.Required,
+     System.ComponentModel.DataAnnotations.RegularExpression("^[A-Za-z0-9_-]{4,40}$",
+        ErrorMessage = "El código del estudio debe tener de 4 a 40 letras, números, guion o guion bajo.")] string CodigoAcceso,
+    [System.ComponentModel.DataAnnotations.RegularExpression("^([A-Za-z0-9_-]{4,40})?$",
+        ErrorMessage = "El código de prueba debe tener de 4 a 40 letras, números, guion o guion bajo (o quedar vacío).")] string? CodigoPrueba,
+    [System.ComponentModel.DataAnnotations.Range(0, 10000)] int MetaParticipantes);
 
 /// <summary>
 /// T2-12 · Cuántas veces se escuchó cada voz en cada posición (sesiones completas). Con el cuadrado

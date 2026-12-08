@@ -195,6 +195,18 @@ python certificar.py
 
 Ningún F0 cae en la banda ambigua de 145–165 Hz.
 
+## Sesiones de prueba y ajustes del estudio (D-22)
+
+- **Panel → «Estudio y QR»** (`/admin/estudio`): código del estudio, código de prueba y meta. Se aplican al instante, sin desplegar; muestra el enlace y el QR de cada código (copiar, descargar PNG, imprimir). El Investigador solo los ve.
+- **Sesiones de prueba:** quien abre `/?codigo=<código de prueba>` ve «Sesión de prueba» arriba. Su sesión no ocupa filas del cuadrado latino ni cuenta en el Dashboard o el CSV principal; el Dashboard muestra cuántas hay y «Descargar su CSV» (`/api/admin/exportar.csv?prueba=true`). Úselo en la demo, el piloto y los ensayos: ya no hace falta vaciar Neon.
+- **Participante:** si recarga a mitad de un cuestionario, recupera sus respuestas (borrador en la pestaña). Puede pulsar «Salir del estudio» (con confirmación): la sesión se cierra y no entra en los resultados. Si la sesión expiró (30 min sin actividad), ve una pantalla que lo explica y puede empezar de nuevo.
+
+**Migración (una vez, en el PC):**
+```powershell
+dotnet ef migrations add SesionesDePrueba --project backend/Makoto.Api
+```
+Agrega la columna `es_prueba` (por defecto `false`) a `sesiones_experimentales`; se aplica sola al arrancar en Render.
+
 ## Diseño y accesibilidad (D-21)
 
 La PWA sigue WCAG 2.2 AA y funciona desde 320 px de ancho, con modo claro y oscuro según el sistema. Reglas para cualquier pantalla nueva:
@@ -216,7 +228,8 @@ Comprobación (en Render, D-18): recorrer el flujo con el teclado (Tab, Espacio,
 | `DATABASE_URL` | URI de Neon; se convierte a Npgsql con SSL | `postgresql://usuario:clave@host/neondb?sslmode=require` |
 | `Jwt__Clave` · `Jwt__MinutosValidez` | Firma y duración de las sesiones del panel | (secreto) · `120` |
 | `Admin__Usuario` · `Admin__ContrasenaInicial` · `Admin__RestablecerContrasena` | Cuenta inicial del panel | `admin` · (secreto) · `false` |
-| `Estudio__CodigoAcceso` · `Estudio__ReservaMinutos` · `Estudio__MetaParticipantes` | Código del enlace, minutos antes de liberar una sesión abandonada, meta del Dashboard | (secreto) · `30` · `36` |
+| `Estudio__CodigoAcceso` · `Estudio__ReservaMinutos` · `Estudio__MetaParticipantes` | Código del enlace, minutos antes de liberar una sesión abandonada, meta del Dashboard. D-22: el código y la meta se cambian desde el panel (Estudio y QR) y entonces mandan los del panel | (secreto) · `30` · `36` |
+| `Estudio__CodigoPrueba` (opcional) | D-22: código de las sesiones de prueba (demo, piloto). También se define desde el panel | `PRUEBA-ESPE` |
 | `Seguridad__LoginIntentosMaximos` · `__LoginBloqueoSegundos` · `__LoginSolicitudesPorMinuto` · `__AdminSolicitudesPorMinuto` · `__VoiceStudioSolicitudesPorMinuto` | Bloqueos y límites por IP | `5` · `60` · `10` · `30` · `120` |
 | `VoiceStudio__ApiKey` · `VoiceStudio__Url` | Voice Studio (A5) | (secreto) · `https://….trycloudflare.com` |
 | `Pipeline__Python` · `Pipeline__Script` | Python con Parselmouth y `procesar.py` (los fija `Dockerfile.render`) | `/opt/audio-venv/bin/python` |
@@ -284,6 +297,7 @@ powershell -ExecutionPolicy Bypass -File tools\verificar.ps1
 
 | Síntoma | Causa y solución |
 | --- | --- |
+| Tras desplegar D-22, el log dice `column s.es_prueba does not exist` | Falta la migración: `dotnet ef migrations add SesionesDePrueba --project backend/Makoto.Api`, commit y desplegar de nuevo |
 | `dotnet ef`, `dotnet test` o `dotnet run`: «Una directiva de Control de aplicaciones bloqueó este archivo (0x800711C7)» | Windows bloquea la DLL recién compilada (Control inteligente de aplicaciones o WDAC). Seguridad de Windows → Control de aplicaciones y navegador → Control inteligente de aplicaciones → Desactivado (en Windows 11 actualizado se puede volver a activar), luego `Get-ChildItem -Recurse \| Unblock-File` y borre `bin` y `obj`. Confirme en el Visor de eventos → Microsoft → Windows → CodeIntegrity → Operational |
 | `dotnet build` o `npm` fallan con «archivo en uso» o «acceso denegado» | Si el repo está en OneDrive, la sincronización traba `bin`, `obj` o `node_modules`. Pause OneDrive o mueva el repo fuera (p. ej. `C:\dev`) |
 | `dotnet ef`: «No project was found» | Use `--project backend/Makoto.Api` desde la raíz |

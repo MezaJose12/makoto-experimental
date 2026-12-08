@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { sesiones, telemetria, urlApi, ApiError } from '../../services/api.js'
 // D-07: texto definitivo del consentimiento y su versión
 import { CONSENTIMIENTO, VERSION_CONSENTIMIENTO } from './consentimiento.js'
@@ -10,6 +10,8 @@ import EvaluacionVoz from './EvaluacionVoz.jsx'
 import ComparacionFinal from './ComparacionFinal.jsx'
 // D-17: perfil anónimo (edad, sexo, carrera, semestre, experiencia y PSS-4) antes de la primera voz
 import PerfilParticipante from './PerfilParticipante.jsx'
+// D-22: borradores de los cuestionarios (se borran al terminar o salir)
+import { borrarBorradores } from './borrador.js'
 
 // T2-18: el código del estudio llega en el enlace del laboratorio (?codigo=XXXX), nunca en el código de la PWA
 const leerCodigoAcceso = () => new URLSearchParams(window.location.search).get('codigo') ?? undefined
@@ -19,7 +21,7 @@ const CLAVE_SESION = 'makoto.sesion'
 const guardarSesion = (id) => { try { sessionStorage.setItem(CLAVE_SESION, id) } catch { /* modo privado */ } }
 const leerSesion = () => { try { return sessionStorage.getItem(CLAVE_SESION) } catch { return null } }
 // T2-08: al terminar, la pestaña queda libre para un nuevo participante
-const olvidarSesion = () => { try { sessionStorage.removeItem(CLAVE_SESION) } catch { /* modo privado */ } }
+const olvidarSesion = () => { try { sessionStorage.removeItem(CLAVE_SESION) } catch { /* modo privado */ } borrarBorradores() }
 
 // T2-07: tono de 1 s generado en el navegador para ajustar el volumen (no descarga ningún archivo)
 function tonoDePrueba() {
@@ -75,8 +77,8 @@ function Etapas({ actual, avance }) {
     </nav>
   )
 }
-const ETAPA_DE = { consentimiento: 0, perfil: 1, preparacion: 2, escucha: 2, evaluacion: 2, fin: 3, gracias: 4 }
-const TITULO_DE = { consentimiento: 'Consentimiento', perfil: 'Sobre ti', preparacion: 'Prueba de audio', escucha: 'Escucha', evaluacion: 'Cuestionario', fin: 'Comparación final', gracias: 'Gracias' }
+const ETAPA_DE = { consentimiento: 0, perfil: 1, preparacion: 2, escucha: 2, evaluacion: 2, fin: 3, gracias: 4, expirada: 4, salida: 4 }
+const TITULO_DE = { consentimiento: 'Consentimiento', perfil: 'Sobre ti', preparacion: 'Prueba de audio', escucha: 'Escucha', evaluacion: 'Cuestionario', fin: 'Comparación final', gracias: 'Gracias', expirada: 'Sesión cerrada', salida: 'Saliste del estudio' }
 
 const MensajeError = ({ texto }) => texto ? <p role="alert" className="error">{texto}</p> : null
 
@@ -94,6 +96,14 @@ export default function ExperimentoView() {
   const [ocupado, setOcupado] = useState(false)
   const [items, setItems] = useState(null)      // T2-08: ítems del Test (D-17: + intención, control y PSS-4)
   const [codigo, setCodigo] = useState(null)    // T2-08: código anónimo que se muestra al final (P6)
+  const dialogoSalir = useRef(null)              // D-22: confirmación de «Salir del estudio»
+
+  // D-22: cualquier respuesta «Sesión cerrada» del servidor lleva a la pantalla que lo explica
+  useEffect(() => {
+    const alCerrar = () => { olvidarSesion(); setPaso((p) => (p === 'gracias' ? p : 'expirada')) }
+    window.addEventListener('makoto:sesion-cerrada', alCerrar)
+    return () => window.removeEventListener('makoto:sesion-cerrada', alCerrar)
+  }, [])
 
   // T2-08: el cuestionario se descarga mientras el participante escucha, para no esperar al evaluar
   useEffect(() => {
@@ -132,7 +142,9 @@ export default function ExperimentoView() {
     if (!id) return
     sesiones.obtener(id)
       .then((s) => {
-        if (s.estado === 'Completada' || s.estado === 'Expirada') { setPaso('consentimiento'); return }
+        // D-22: una sesión que expiró se explica; una completa deja la pestaña libre para otra persona
+        if (s.estado === 'Expirada') { olvidarSesion(); setPaso('expirada'); return }
+        if (s.estado === 'Completada') { olvidarSesion(); setPaso('consentimiento'); return }
         setSesion(s)
         const total = s.pistas.length
         // T2-08: retoma en el punto exacto: evaluación pendiente, siguiente voz o comparación final
@@ -166,6 +178,21 @@ export default function ExperimentoView() {
     catch (e) { setError(`No se pudo registrar el final del audio: ${e.message}`) }
   }
 
+  // D-22: salir del estudio cuando el participante quiera (consentimiento: «puedes detenerte en cualquier momento»)
+  async function salir() {
+    dialogoSalir.current?.close()
+    if (sesion) await sesiones.abandonar(sesion.sesionId).catch(() => { /* sin red: la reserva vence sola en 30 min */ })
+    olvidarSesion()
+    setPaso('salida')
+  }
+
+  // D-22: si un audio no carga, se comprueba si la sesión sigue abierta
+  function alEventoAudio(tipo, datos) {
+    telemetria.enviar(sesion.sesionId, tipo, { pista: actual, ...datos })
+    if (tipo === 'AudioError')
+      sesiones.obtener(sesion.sesionId).then((s) => { if (s.estado === 'Expirada') { olvidarSesion(); setPaso('expirada') } }).catch(() => {})
+  }
+
   function siguiente() {
     setTerminada(false); setError(null)
     if (actual >= sesion.pistas.length) setPaso('fin')
@@ -178,7 +205,45 @@ export default function ExperimentoView() {
   if (paso === 'cargando') return <p className="nota centro" role="status">Cargando…</p>
 
   // D-21: las etapas encabezan cada pantalla del estudio
-  const etapas = <Etapas actual={ETAPA_DE[paso]} avance={paso === 'escucha' || paso === 'evaluacion' ? (actual - 1 + (paso === 'evaluacion' ? 0.5 : 0)) / total : null} />
+  const enCurso = sesion && ['perfil', 'preparacion', 'escucha', 'evaluacion', 'fin'].includes(paso)
+  const etapas = (
+    <>
+      {/* D-22: aviso visible en las sesiones de prueba (demo, piloto): no cuentan en los resultados */}
+      {sesion?.esPrueba && enCurso && <p className="aviso-prueba" role="note">Sesión de prueba · estas respuestas no cuentan en el estudio</p>}
+      <Etapas actual={ETAPA_DE[paso]} avance={paso === 'escucha' || paso === 'evaluacion' ? (actual - 1 + (paso === 'evaluacion' ? 0.5 : 0)) / total : null} />
+      {enCurso && (
+        <div className="salir">
+          <button type="button" className="enlace" onClick={() => dialogoSalir.current?.showModal()}>Salir del estudio</button>
+          {/* D-22: <dialog> nativo: atrapa el foco, se cierra con Esc y lo anuncian los lectores de pantalla */}
+          <dialog ref={dialogoSalir} className="dialogo" aria-labelledby="salir-titulo">
+            <h2 id="salir-titulo">¿Quieres salir del estudio?</h2>
+            <p>Tus respuestas no se incluirán en los resultados y no podrás continuar después. No pasa nada: participar es voluntario.</p>
+            <div className="fila">
+              <button type="button" className="secundario" autoFocus onClick={() => dialogoSalir.current?.close()}>Seguir participando</button>
+              <button type="button" className="peligro" onClick={salir}>Sí, salir</button>
+            </div>
+          </dialog>
+        </div>
+      )}
+    </>
+  )
+
+  // ── D-22 · Sesión cerrada por inactividad o salida voluntaria ──
+  if (paso === 'expirada' || paso === 'salida') return (
+    <div className="pila">
+      <section className="tarjeta centro">
+        <h1>{paso === 'salida' ? 'Saliste del estudio' : 'Tu sesión se cerró'}</h1>
+        <p className="nota">{paso === 'salida'
+          ? 'Gracias por tu tiempo. Tus respuestas no se incluirán en los resultados.'
+          : 'Pasó demasiado tiempo sin actividad y, para proteger el estudio, la sesión se cerró. Tus respuestas anteriores no se incluirán.'}</p>
+        {paso === 'expirada' && <button className="principal" onClick={() => { setSesion(null); setAcepta(false); setOye(false); setPaso('consentimiento') }}>Empezar de nuevo</button>}
+        <div className="apoyo">
+          <strong>Si el estrés académico te está afectando</strong>
+          <p className="nota ayuda">El área de Bienestar Estudiantil de tu universidad puede escucharte y orientarte.</p>
+        </div>
+      </section>
+    </div>
+  )
 
   // ── P1 · Consentimiento ──
   if (paso === 'consentimiento') return (
@@ -252,7 +317,7 @@ export default function ExperimentoView() {
         <Burbuja quien="Tú" estudiante>{ESCENARIO}</Burbuja>
         <Burbuja quien={`Asistente · ${pista.etiqueta}`}>
           <ReproductorBloqueado key={pista.audioUrl} src={urlApi(pista.audioUrl)} onTerminado={alTerminarAudio}
-            onEvento={(tipo, datos) => telemetria.enviar(sesion.sesionId, tipo, { pista: actual, ...datos })} />
+            onEvento={alEventoAudio} />
         </Burbuja>
         <div className="fila">
           <button id="evaluar-voz" className="principal" disabled={!terminada} onClick={() => setPaso('evaluacion')} aria-describedby={terminada ? undefined : 'falta-audio'}>

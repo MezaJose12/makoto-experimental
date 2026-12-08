@@ -50,7 +50,7 @@ export default function DashboardView() {
   const { token, rol, salir } = useOutletContext()
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState('')
-  const [descargando, setDescargando] = useState(false)
+  const [descargando, setDescargando] = useState(null)   // D-22: 'estudio' | 'prueba' | null
 
   const alFallar = useCallback((err) => {
     if (err.status === 401) salir()
@@ -69,15 +69,15 @@ export default function DashboardView() {
     return () => { vivo = false; clearInterval(t) }
   }, [token, alFallar])
 
-  async function descargarCsv() {
-    setDescargando(true)
+  async function descargarCsv(prueba = false) {
+    setDescargando(prueba ? 'prueba' : 'estudio')
     try {
-      const blob = await admin.csv(token)
+      const blob = await admin.csv(token, prueba)
       const url = URL.createObjectURL(blob)
-      const a = Object.assign(document.createElement('a'), { href: url, download: `makoto-resultados-${new Date().toISOString().slice(0, 10)}.csv` })
+      const a = Object.assign(document.createElement('a'), { href: url, download: `makoto-${prueba ? 'prueba' : 'resultados'}-${new Date().toISOString().slice(0, 10)}.csv` })
       a.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
-    } catch (e) { alFallar(e) } finally { setDescargando(false) }
+    } catch (e) { alFallar(e) } finally { setDescargando(null) }
   }
 
   const r = datos?.resumen
@@ -87,9 +87,12 @@ export default function DashboardView() {
       <section className="tarjeta ancha">
         <div className="vs-cabecera">
           <h1>Dashboard</h1>
-          <button className="secundario" onClick={descargarCsv} disabled={descargando || !r}>
-            {descargando ? 'Preparando…' : 'Descargar resultados (CSV)'}
-          </button>
+          <div className="vs-acciones">
+            <Link className="boton chico" to="/admin/estudio">Enlace y QR</Link>
+            <button className="secundario" onClick={() => descargarCsv(false)} disabled={Boolean(descargando) || !r}>
+              {descargando === 'estudio' ? 'Preparando…' : 'Descargar resultados (CSV)'}
+            </button>
+          </div>
         </div>
         {error && <p role="alert" className="error">{error}</p>}
         <div className="indicadores">
@@ -105,6 +108,15 @@ export default function DashboardView() {
             {r.duracionMediaMin != null && ` · duración media ${r.duracionMediaMin.toFixed(1)} min`}
             {` · excluidos por control de atención: ${r.excluidosAtencion}`}
             {r.ultimaSesionUtc && ` · última sesión ${fecha(r.ultimaSesionUtc)}`}
+          </p>
+        )}
+        {/* D-22: las sesiones de prueba (demo, piloto) no cuentan en ningún indicador; se descargan aparte */}
+        {r?.sesionesPrueba > 0 && (
+          <p className="nota">
+            Sesiones de prueba (no cuentan arriba): <strong>{r.sesionesPrueba}</strong> ·{' '}
+            <button type="button" className="enlace" onClick={() => descargarCsv(true)} disabled={Boolean(descargando)}>
+              {descargando === 'prueba' ? 'Preparando…' : 'Descargar su CSV'}
+            </button>
           </p>
         )}
       </section>
@@ -186,8 +198,8 @@ export default function DashboardView() {
                 <thead><tr><th>Participante</th><th>Estado</th><th>Inicio</th><th>Voces verificadas</th><th>Intentos de adelantar</th><th>Salidas de la página</th><th>Latencia</th></tr></thead>
                 <tbody>
                   {datos.telemetria.map((t) => (
-                    <tr key={t.sesionId}>
-                      <td>{t.codigoParticipante}</td><td>{ESTADOS[t.estado] ?? t.estado}</td><td>{fecha(t.inicioUtc)}</td>
+                    <tr key={t.sesionId} className={t.esPrueba ? 'fila-prueba' : ''}>
+                      <td>{t.codigoParticipante}{t.esPrueba && <span className="etiqueta-prueba">prueba</span>}</td><td>{ESTADOS[t.estado] ?? t.estado}</td><td>{fecha(t.inicioUtc)}</td>
                       <td>{t.pistasVerificadas}/{t.totalPistas}</td><td>{t.intentosAdelantar}</td><td>{t.salidasDePagina}</td>
                       <td>{t.latenciaInicioMediaMs != null ? `${Math.round(t.latenciaInicioMediaMs)} ms` : '—'}</td>
                     </tr>

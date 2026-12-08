@@ -17,7 +17,8 @@ namespace Makoto.Api.Controllers;
 [AdminAutenticado(Roles = Roles.Lectura)]
 // T2-18: máximo de solicitudes por minuto y por IP (Program.cs, política "admin") contra la fuerza bruta
 [EnableRateLimiting("admin")]
-public class AdminController(MakotoDbContext db, IConfiguration config) : ControllerBase
+// D-22: las sesiones de prueba (EsPrueba) no entran en ningún indicador ni en el CSV principal
+public class AdminController(MakotoDbContext db, AjustesEstudio ajustes) : ControllerBase
 {
     // ── T2-12 · Dashboard A1 ──
 
@@ -26,27 +27,29 @@ public class AdminController(MakotoDbContext db, IConfiguration config) : Contro
     [ProducesResponseType<ResumenResponse>(StatusCodes.Status200OK)]
     public async Task<ResumenResponse> Resumen(CancellationToken ct)
     {
-        var porEstado = await db.Sesiones.AsNoTracking()
+        var porEstado = await db.Sesiones.AsNoTracking().Where(s => !s.EsPrueba)
             .GroupBy(s => s.Estado).Select(g => new { Estado = g.Key, N = g.Count() }).ToListAsync(ct);
         int Contar(params EstadoSesion[] e) => porEstado.Where(x => e.Contains(x.Estado)).Sum(x => x.N);
 
         // D-16: activas (entran al test) y certificadas, sobre el total de voces del panel
         var voces = await db.Condiciones.AsNoTracking().Select(c => new { Certificada = c.Sha256 != null, c.Activa }).ToListAsync(ct);
         var tiempos = await db.Sesiones.AsNoTracking()
-            .Where(s => s.Estado == EstadoSesion.Completada && s.FinUtc != null)
+            .Where(s => s.Estado == EstadoSesion.Completada && s.FinUtc != null && !s.EsPrueba)
             .Select(s => new { s.InicioUtc, Fin = s.FinUtc!.Value }).ToListAsync(ct);
-        var ultima = await db.Sesiones.AsNoTracking().MaxAsync(s => (DateTime?)s.InicioUtc, ct);
+        var ultima = await db.Sesiones.AsNoTracking().Where(s => !s.EsPrueba).MaxAsync(s => (DateTime?)s.InicioUtc, ct);
         // D-17: sesiones completas que fallaron el control de atención (se excluyen del análisis principal)
         var excluidos = await db.Respuestas.AsNoTracking()
-            .Where(r => r.Item.Codigo == "ATN_1" && r.Valor < 90 && r.Evaluacion.Sesion.Estado == EstadoSesion.Completada)
+            .Where(r => r.Item.Codigo == "ATN_1" && r.Valor < 90 && r.Evaluacion.Sesion.Estado == EstadoSesion.Completada
+                        && !r.Evaluacion.Sesion.EsPrueba)
             .Select(r => r.Evaluacion.SesionId).Distinct().CountAsync(ct);
 
         return new ResumenResponse(
             Contar(EstadoSesion.Completada), Contar(EstadoSesion.Iniciada, EstadoSesion.EnAudio), Contar(EstadoSesion.Expirada),
             voces.Count(v => v.Activa && v.Certificada), voces.Count(v => v.Certificada), voces.Count,
-            config.GetValue("Estudio:MetaParticipantes", 0), excluidos,
+            ajustes.MetaParticipantes, excluidos,   // D-22: la meta se edita desde el panel
             tiempos.Count == 0 ? null : tiempos.Average(t => (t.Fin - t.InicioUtc).TotalMinutes),
-            ultima, DateTime.UtcNow);
+            ultima, DateTime.UtcNow,
+            await db.Sesiones.AsNoTracking().CountAsync(s => s.EsPrueba, ct));
     }
 
     /// <summary>
@@ -57,14 +60,14 @@ public class AdminController(MakotoDbContext db, IConfiguration config) : Contro
     [ProducesResponseType<BalanceResponse>(StatusCodes.Status200OK)]
     public async Task<BalanceResponse> Balance(CancellationToken ct)
     {
-        var ordenes = await db.Sesiones.AsNoTracking().Where(s => s.Estado == EstadoSesion.Completada)
+        var ordenes = await db.Sesiones.AsNoTracking().Where(s => s.Estado == EstadoSesion.Completada && !s.EsPrueba)
             .Select(s => s.OrdenCondiciones).ToListAsync(ct);
         // D-16: las voces activas y las que ya escuchó algún participante (no las de prueba sin usar)
         var usadas = ordenes.SelectMany(o => o).ToHashSet();
         var condiciones = (await db.Condiciones.AsNoTracking().OrderBy(c => c.Orden).ThenBy(c => c.Id)
                 .Select(c => new { c.Id, c.Codigo, c.Activa }).ToListAsync(ct))
             .Where(c => c.Activa || usadas.Contains(c.Id)).ToList();
-        var evaluaciones = await db.Evaluaciones.AsNoTracking().Where(e => e.Sesion.Estado == EstadoSesion.Completada)
+        var evaluaciones = await db.Evaluaciones.AsNoTracking().Where(e => e.Sesion.Estado == EstadoSesion.Completada && !e.Sesion.EsPrueba)
             .GroupBy(e => e.CondicionVocalId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
 
         var posiciones = Math.Max(condiciones.Count, ordenes.Select(o => o.Length).DefaultIfEmpty(0).Max());
@@ -83,12 +86,13 @@ public class AdminController(MakotoDbContext db, IConfiguration config) : Contro
     [HttpGet("exportar.csv")]
     [Produces("text/csv")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<IActionResult> ExportarCsv(CancellationToken ct)
+    // D-22: ?prueba=true exporta SOLO las sesiones de prueba (piloto, demo) en un archivo aparte
+    public async Task<IActionResult> ExportarCsv([FromQuery] bool prueba = false, CancellationToken ct = default)
     {
         var items = await db.InstrumentoItems.AsNoTracking().OrderBy(i => i.Orden).ToListAsync(ct);
         var condiciones = await db.Condiciones.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
         var sesiones = await db.Sesiones.AsNoTracking()
-            .Where(s => s.Estado == EstadoSesion.Completada)
+            .Where(s => s.Estado == EstadoSesion.Completada && s.EsPrueba == prueba)
             .Include(s => s.DatosParticipante)
             .Include(s => s.Evaluaciones).ThenInclude(e => e.Respuestas)
             .OrderBy(s => s.InicioUtc)
@@ -153,7 +157,7 @@ public class AdminController(MakotoDbContext db, IConfiguration config) : Contro
             }
         }
 
-        var nombre = $"makoto-resultados-{DateTime.UtcNow:yyyyMMdd-HHmm}.csv";
+        var nombre = $"makoto-{(prueba ? "prueba" : "resultados")}-{DateTime.UtcNow:yyyyMMdd-HHmm}.csv";
         return File(ExportadorCsv.ComoBytes(ExportadorCsv.Generar(columnas, filas)), "text/csv; charset=utf-8", nombre);
     }
 
@@ -179,8 +183,8 @@ public class AdminController(MakotoDbContext db, IConfiguration config) : Contro
             .Where(c => c.Activa || c.Sesiones.Any())   // D-16: sin las voces de prueba que nadie escuchó
             .OrderBy(c => c.Orden).ThenBy(c => c.Id)
             .Select(c => new CuotaResponse(c.Codigo, c.Genero, c.Nivel,
-                c.Sesiones.Count(s => s.Estado == EstadoSesion.Completada),
-                c.Sesiones.Count(s => s.Estado == EstadoSesion.Iniciada || s.Estado == EstadoSesion.EnAudio)))
+                c.Sesiones.Count(s => s.Estado == EstadoSesion.Completada && !s.EsPrueba),
+                c.Sesiones.Count(s => (s.Estado == EstadoSesion.Iniciada || s.Estado == EstadoSesion.EnAudio) && !s.EsPrueba)))
             .ToListAsync(ct);
 
     /// <summary>
@@ -204,7 +208,8 @@ public class AdminController(MakotoDbContext db, IConfiguration config) : Contro
                 s.Eventos.Count(e => e.Tipo == TipoEvento.AudioPause),
                 s.Eventos.Count(e => e.Tipo == TipoEvento.PageHidden),
                 s.Eventos.Count(e => e.Tipo == TipoEvento.Buffering),
-                s.Eventos.Where(e => e.Tipo == TipoEvento.AudioStart && e.LatenciaMs != null).Average(e => (double?)e.LatenciaMs)))
+                s.Eventos.Where(e => e.Tipo == TipoEvento.AudioStart && e.LatenciaMs != null).Average(e => (double?)e.LatenciaMs),
+                s.EsPrueba))   // D-22: el Dashboard marca las sesiones de prueba
             .ToListAsync(ct);
 
     /// <summary>T2-10 · Todos los eventos de una sesión, en orden.</summary>

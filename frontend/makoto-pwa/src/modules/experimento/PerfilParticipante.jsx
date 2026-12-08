@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { sesiones, ApiError } from '../../services/api.js'
 import { Opciones } from './Escalas.jsx'
 import { irAPrimeraPendiente } from './formulario.js'
+import { leerBorrador, guardarBorrador, borrarBorrador } from './borrador.js'
 
 // D-17 · Perfil anónimo al inicio (después del consentimiento, antes de la primera voz). Sin nombre, correo ni
 // cédula. Edad, sexo, carrera, semestre y experiencia son covariables; el PSS-4 mide el estrés del último mes
@@ -12,12 +13,17 @@ const SEMESTRES = Array.from({ length: 10 }, (_, i) => [i + 1, String(i + 1)])
 
 export default function PerfilParticipante({ sesionId, items, onGuardado }) {
   const pss = items.filter((i) => i.instrumento === 'PSS4')
-  const [edad, setEdad] = useState('')
-  const [sexo, setSexo] = useState(null)
-  const [carrera, setCarrera] = useState('')
-  const [semestre, setSemestre] = useState(null)
-  const [experiencia, setExperiencia] = useState(null)
-  const [estres, setEstres] = useState({})
+  // D-22: borrador por si recarga la página antes de continuar
+  const [b] = useState(() => leerBorrador(sesionId, 'perfil') ?? {})
+  const [edad, setEdad] = useState(b.edad ?? '')
+  const [sexo, setSexo] = useState(b.sexo ?? null)
+  const [carrera, setCarrera] = useState(b.carrera ?? '')
+  const [semestre, setSemestre] = useState(b.semestre ?? null)
+  const [experiencia, setExperiencia] = useState(b.experiencia ?? null)
+  const [estres, setEstres] = useState(b.estres ?? {})
+  useEffect(() => {
+    guardarBorrador(sesionId, 'perfil', { edad, sexo, carrera, semestre, experiencia, estres })
+  }, [sesionId, edad, sexo, carrera, semestre, experiencia, estres])
   const [error, setError] = useState(null)
   const [enviando, setEnviando] = useState(false)
   const [marcar, setMarcar] = useState(false)
@@ -41,6 +47,7 @@ export default function PerfilParticipante({ sesionId, items, onGuardado }) {
         edad: edadNum, sexo, carrera: carrera.trim() || null, semestre, experienciaVoz: experiencia,
         pss: pss.map((i) => ({ itemId: i.id, valor: estres[i.id] })),
       })
+      borrarBorrador(sesionId, 'perfil')
       onGuardado()
     } catch (e) {
       // 409: ya se había guardado (p. ej. doble clic o recarga): se sigue adelante

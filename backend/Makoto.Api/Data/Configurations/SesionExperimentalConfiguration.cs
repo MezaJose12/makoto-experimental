@@ -26,5 +26,7 @@ public class SesionExperimentalConfiguration : IEntityTypeConfiguration<SesionEx
         b.Property(s => s.OrdenCondiciones).IsRequired();
         // T2-07: para contar cuántas sesiones usan cada fila del cuadrado latino
         b.HasIndex(s => new { s.FilaOrden, s.Estado });
+        // D-22: las sesiones de prueba se filtran en el Asignador, el Dashboard y el CSV
+        b.Property(s => s.EsPrueba).HasDefaultValue(false);
     }
 }

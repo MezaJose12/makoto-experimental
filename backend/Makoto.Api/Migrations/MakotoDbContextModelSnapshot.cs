@@ -843,6 +843,12 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("consentimiento_version");
 
+                    b.Property<bool>("EsPrueba")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("es_prueba");
+
                     b.Property<string>("Estado")
                         .IsRequired()
                         .HasMaxLength(20)

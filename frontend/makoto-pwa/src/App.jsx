@@ -8,6 +8,7 @@ import PanelAdmin from './modules/dashboard/PanelAdmin.jsx'
 import CuentaView from './modules/dashboard/CuentaView.jsx'
 import VocesView from './modules/dashboard/VocesView.jsx'
 import VocesPersonalizadasView from './modules/dashboard/VocesPersonalizadasView.jsx'
+import EstudioView from './modules/dashboard/EstudioView.jsx'
 
 export default function App() {
   return (
@@ -37,6 +38,8 @@ export default function App() {
             <Route path="voz-desde-audio" element={<VozDesdeAudioView />} />
             {/* T2-20 (Identity): contraseña, usuarios y registro de accesos */}
             <Route path="cuenta" element={<CuentaView />} />
+            {/* D-22: códigos del estudio y de prueba, meta y QR */}
+            <Route path="estudio" element={<EstudioView />} />
           </Route>
           {/* D-21: página 404 con salida (heurística: ayudar a recuperarse) */}
           <Route path="*" element={

@@ -28,6 +28,7 @@ export default function PanelAdmin() {
       {/* D-21: barra del panel con navegación principal y sesión */}
       <nav className="sesion-admin" aria-label="Panel">
         <Link to="/admin" className="nota">Dashboard</Link>
+        <Link to="/admin/estudio" className="nota">Estudio y QR</Link>
         <span className="nota">
           Sesión: <strong>{sesion.usuario}</strong>{sesion.rol === 'Investigador' ? ' (solo lectura)' : ''} · vence a las{' '}
           {new Date(sesion.expiraUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

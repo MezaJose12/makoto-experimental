@@ -11,6 +11,17 @@ Listas de comprobación que acompañaron cada revisión técnica. Se movieron aq
 - [ ] `tools\verificar.ps1` en verde (sin Docker).
 - [ ] `docs/ARQUITECTURA.md` y `docs/API.md` describen el sistema desplegado.
 
+## Verificación de D-22 (sesiones de prueba, ajustes, borradores y salida)
+
+En el container: 0 violaciones de axe en las pantallas nuevas; borrador recuperado tras recargar con el mismo orden de PETS. En Render (después de la migración `SesionesDePrueba`):
+
+- [ ] Panel → «Estudio y QR»: definir un código de prueba y guardar. El QR del estudio abre la bienvenida en el celular.
+- [ ] Con el enlace de prueba: aparece «Sesión de prueba» y se completa el flujo. El Dashboard NO suma participantes; muestra «Sesiones de prueba: 1» y su CSV se descarga aparte.
+- [ ] Con el enlace del estudio: cuenta normal en el Dashboard y en el CSV principal.
+- [ ] Recargar a mitad del perfil y a mitad de un cuestionario: las respuestas siguen ahí.
+- [ ] «Salir del estudio» → «Sí, salir»: pantalla «Saliste del estudio»; en el panel la sesión queda Expirada.
+- [ ] Con la cuenta Investigador: «Estudio y QR» se ve pero no se puede guardar.
+
 ## Verificación de D-21 (diseño, accesibilidad y UX)
 
 Antes de desplegar, auditado con axe-core (WCAG 2.2 AA) sobre las 10 pantallas en 375 y 1280 px, claro y oscuro: 0 violaciones (antes: barra de progreso con ARIA no permitido, pantalla de escucha sin `<h1>` y tablas del panel no accesibles con teclado). En Render:

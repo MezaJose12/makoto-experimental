@@ -6,7 +6,7 @@ Reunido aquí en T2-36 (06/12/2026); antes estaba repartido en el README. Todos 
 
 | Método y ruta | Qué hace | Respuestas |
 | --- | --- | --- |
-| `POST /api/sesiones` | Consentimiento + código del estudio → sesión anónima con el orden contrabalanceado de las voces activas | `201` (`sesionId`, `pistas` «Voz k», `pistasEscuchadas`) · `400` sin consentimiento · `403` código incorrecto · `503` sin voces certificadas |
+| `POST /api/sesiones` | Consentimiento + código del estudio → sesión anónima con el orden contrabalanceado de las voces activas | `201` (`sesionId`, `pistas` «Voz k», `pistasEscuchadas`, `esPrueba`) · `400` sin consentimiento · `403` código incorrecto (D-22: el código de prueba crea una sesión de prueba) · `503` sin voces certificadas |
 | `GET /api/sesiones/{id}` | Estado para retomar al recargar | `200` · `404` |
 | `POST /api/sesiones/{id}/perfil` | Edad, sexo, carrera, semestre, experiencia y PSS-4 (D-17) | `201` · `400` · `404` · `409` |
 | `GET /api/sesiones/{id}/pistas/{k}/audio` | MP3 de la voz en la posición k (solo la siguiente, con perfil y la anterior evaluada) | `200 audio/mpeg` · `404` · `409` bloqueada o sesión cerrada · `503` audio no certificado |
@@ -14,6 +14,7 @@ Reunido aquí en T2-36 (06/12/2026); antes estaba repartido en el README. Todos 
 | `POST /api/sesiones/{id}/eventos` | Telemetría del reproductor (inicio con latencia, pausas, cortes, intentos bloqueados, cambios de pestaña) | `201` · `400` · `404` · `409` · `429` (más de 1000 eventos) |
 | `GET /api/sesiones/instrumento` | Ítems de PETS, Calidez, intención, atención y PSS-4 | `200` |
 | `POST /api/sesiones/{id}/pistas/{k}/evaluacion` | Test de una voz (una vez, en orden, solo escuchada completa) | `201` · `400` · `404` · `409` |
+| `POST /api/sesiones/{id}/abandonar` | D-22: el participante sale del estudio; la sesión pasa a Expirada y no entra en resultados | `204` · `404` · `409` ya completa |
 | `POST /api/sesiones/{id}/finalizar` | Ranking, pregunta abierta y observaciones; cierra la sesión | `200` (código `MK-…`) · `400` · `404` · `409` |
 
 ## Login del panel (T2-20 · Identity + JWT)
@@ -38,7 +39,9 @@ Todas las rutas `/api/admin/*` exigen `Authorization: Bearer <token>` (`401` sin
 | `GET /api/admin/cuotas` | Evaluaciones y sesiones por voz |
 | `GET /api/admin/condiciones` | Voces con su F0, certificación y estado |
 | `GET /api/admin/telemetria` · `/telemetria/{sesionId}` | Resumen por sesión y línea de tiempo |
-| `GET /api/admin/exportar.csv` | Dataset anonimizado en formato largo (columnas en el README, «Resultados (CSV)») |
+| `GET /api/admin/exportar.csv` | Dataset anonimizado en formato largo (columnas en el README, «Resultados (CSV)»). D-22: `?prueba=true` exporta solo las sesiones de prueba |
+| `GET /api/admin/estudio` | D-22: código del estudio, código de prueba, meta y si vienen del panel o de Render |
+| `PUT /api/admin/estudio` | D-22, solo Admin: `{codigoAcceso, codigoPrueba, metaParticipantes}` → `200` o `400` (formato o códigos iguales) |
 
 ## Voces (D-16 · A2 y A4)
 

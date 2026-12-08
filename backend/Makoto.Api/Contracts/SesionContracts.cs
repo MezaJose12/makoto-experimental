@@ -18,13 +18,15 @@ public sealed record PistaResponse(int Indice, string Etiqueta, string AudioUrl)
 // D-17: PerfilCompleto (el perfil anónimo se llena antes de la primera voz) y la voz que lleva el control de atención
 public sealed record IniciarSesionResponse(
     Guid SesionId, EstadoSesion Estado, IReadOnlyList<PistaResponse> Pistas, int PistasEscuchadas,
-    bool PerfilCompleto, int PistaControlAtencion);
+    bool PerfilCompleto, int PistaControlAtencion,
+    bool EsPrueba = false);   // D-22
 
 /// <summary>GET /api/sesiones/{id} · para retomar si el estudiante recarga la página.</summary>
 // T2-08: PistasEvaluadas reemplaza a «Evaluada» (ahora hay una evaluación por voz)
 public sealed record EstadoSesionResponse(
     Guid SesionId, EstadoSesion Estado, IReadOnlyList<PistaResponse> Pistas, int PistasEscuchadas, int PistasEvaluadas,
-    bool PerfilCompleto, int PistaControlAtencion);
+    bool PerfilCompleto, int PistaControlAtencion,
+    bool EsPrueba = false);   // D-22
 
 /// <summary>POST /api/sesiones/{id}/perfil · D-17: perfil anónimo al inicio (sin nombre, correo ni cédula).</summary>
 public sealed record PerfilRequest(

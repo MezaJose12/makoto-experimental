@@ -334,3 +334,32 @@ label.item { cursor: default; }
 .ayuda { margin: 8px 0 0; }
 .fila .check { margin: 0; }
 .apoyo { text-align: left; }
+
+/* ── D-22: sesión de prueba, salir del estudio y diálogo ── */
+.aviso-prueba { max-width: 720px; width: 100%; margin: 0 auto; padding: 8px 14px; border-radius: 10px; text-align: center; font-weight: 600; font-size: .9rem;
+  color: var(--pendiente); background: var(--pendiente-fondo); border: 1.5px dashed var(--pendiente); }
+.salir { max-width: 720px; width: 100%; margin: -8px auto 0; display: flex; justify-content: flex-end; }
+button.enlace { min-height: var(--toque); padding: 6px 4px; background: none; border: 0; color: var(--suave); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+button.enlace:hover:not(:disabled) { background: none; color: var(--texto); }
+.dialogo { max-width: min(460px, calc(100vw - 32px)); border: 1px solid var(--borde); border-radius: var(--radio-grande); padding: 24px; background: var(--superficie); color: var(--texto); box-shadow: 0 20px 60px rgb(0 0 0 / .25); }
+.dialogo::backdrop { background: rgb(15 23 34 / .55); }
+.dialogo h2 { margin-top: 0; }
+.dialogo .fila { justify-content: flex-end; margin-bottom: 0; }
+
+/* ── D-22: pantalla «Estudio» (códigos, enlaces y QR) ── */
+.form-estudio { max-width: 520px; margin-top: 12px; }
+.error-campo { color: var(--error); font-weight: 500; }
+.campo .nota { display: block; margin-top: 4px; font-weight: 400; }
+.enlace-estudio { align-items: flex-start; }
+.enlace-estudio.prueba { border-style: dashed; border-color: var(--pendiente); }
+.enlace-estudio.prueba .etiqueta { color: var(--pendiente); }
+.enlace-estudio .qr { width: 200px; height: 200px; border-radius: 8px; background: #fff; padding: 4px; border: 1px solid var(--borde); }
+.enlace-estudio .url { display: block; font-size: .85rem; padding: 6px 10px; border-radius: 8px; background: var(--superficie-2); max-width: 100%; }
+a.boton.chico { min-height: 36px; padding: 4px 12px; font-size: .85rem; }
+.fila-prueba td { color: var(--suave); }
+.etiqueta-prueba { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; font-size: .72rem; font-weight: 700; color: var(--pendiente); background: var(--pendiente-fondo); }
+@media print {
+  .barra, .sesion-admin, .no-imprimir, .saltar { display: none !important; }
+  body, .contenido { background: #fff; padding: 0; }
+  .tarjeta { box-shadow: none; break-inside: avoid; }
+}
