@@ -55,6 +55,14 @@ public class AgenteTests
     }
 
     [Fact]
+    public void Cuerpo_SinNivelDeRazonamiento_NoEnviaThinkingLevel()
+    {
+        var cuerpo = GeminiConversacion.Cuerpo("m", "s", [new TurnoConversacion(true, "hola")], 1024, "");
+        Assert.False(cuerpo["generation_config"]!.AsObject().ContainsKey("thinking_level"));
+        Assert.Equal("low", GeminiConversacion.Cuerpo("m", "s", [], 1024, "low")["generation_config"]!["thinking_level"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void Limpiar_QuitaMarkdownQueSeLeeriaEnVozAlta() =>
         Assert.Equal("Respira despacio. Haz una pausa.", AgenteApoyo.Limpiar("**Respira** despacio.\n- Haz una _pausa_."));
 

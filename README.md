@@ -225,7 +225,7 @@ dotnet ef migrations add AgenteConversacional --project backend/Makoto.Api
 ```
 Crea `conversaciones_agente` y `mensajes_agente` y agrega a `condiciones_vocales` las columnas `agente_proveedor`, `agente_voz_id`, `agente_voz_nombre` y `agente_en_grupo`.
 
-**Ajustes opcionales en Render** (si no se guardan desde el panel): `Agente__Activo`, `Agente__Nombre` (por defecto «Aru»), `Agente__MaxTurnos` (10), `Agente__ContactoAyuda`, `Agente__VentanaHoras` (3: horas tras terminar el estudio en que se ofrece), `Agente__MaxTokens` (400), `Agente__NivelRazonamiento` (`minimal`), `Agente__ModeloStt` (`scribe_v2`), `GoogleAI__ModeloAgente`, `Seguridad__AgenteSolicitudesPorMinuto` (12). La cabecera `Permissions-Policy` ahora permite `microphone=(self)`.
+**Ajustes opcionales en Render** (si no se guardan desde el panel): `Agente__Activo`, `Agente__Nombre` (por defecto «Aru»), `Agente__MaxTurnos` (10), `Agente__ContactoAyuda`, `Agente__VentanaHoras` (3: horas tras terminar el estudio en que se ofrece), `Agente__MaxTokens` (1024; incluye los tokens de razonamiento), `Agente__NivelRazonamiento` (`low`; si el modelo lo rechaza, Makoto reintenta sin él), `Agente__ModeloStt` (`scribe_v2`), `GoogleAI__ModeloAgente`, `Seguridad__AgenteSolicitudesPorMinuto` (12). La cabecera `Permissions-Policy` ahora permite `microphone=(self)`.
 
 ## Sesiones de prueba y ajustes del estudio (D-22)
 
@@ -350,8 +350,9 @@ powershell -ExecutionPolicy Bypass -File tools\verificar.ps1
 | Gemini: «respondió sin audio» o «no aceptó la solicitud» | Google cambió el nombre del modelo. Ponga el vigente en `GoogleAI__ModelosTts` (ai.google.dev → Speech generation) y despliegue |
 | Tras desplegar D-25, el log dice `relation "conversaciones_agente" does not exist` o `column c.agente_proveedor does not exist` | Falta la migración: `dotnet ef migrations add AgenteConversacional --project backend/Makoto.Api`, commit y desplegar de nuevo |
 | El agente no aparece en «Gracias» | La pestaña «Agente» dice arriba si aparecerá y por qué no (apagado, sin clave de Gemini, sin voz de agente guardada). En una **sesión de prueba**, «Gracias» muestra el motivo. Pruebe también con «Probar el agente». Revise en el panel → «Agente»: encendido, Gemini configurado y al menos una voz con voz de agente. Solo se ofrece a sesiones completadas en las últimas 3 h (`Agente__VentanaHoras`) |
-| Agente: «El asistente no pudo responder» (502) | Gemini rechazó la solicitud: clave, cuota o nombre del modelo. Si el log menciona `thinking_level`, ponga `Agente__NivelRazonamiento=low`; si menciona el modelo, `GoogleAI__ModeloAgente` con el vigente |
+| Agente: «El asistente no pudo responder» (502) | Gemini rechazó la solicitud: clave, cuota o nombre del modelo. Si menciona el modelo, ponga el vigente en `GoogleAI__ModeloAgente` |
 | Panel «Agente»: «Guardar» de una voz no parece hacer nada | Desde el 08/12 la fila muestra «Guardado ✓» o el error en la misma fila. Si el botón está gris, no hay cambios por guardar |
+| Agente: «Thinking level THINKING_LEVEL_MINIMAL is not supported for this model» | Corregido el 08/12: el nivel por defecto pasó a `low` y, si el modelo rechaza un nivel, se reintenta sin él. Si tenía `Agente__NivelRazonamiento=minimal` en Render, bórrelo |
 | Agente: responde solo con texto, sin voz | El proveedor de la voz falló (saldo, clave o id de la voz). Pruebe la voz con «Probar» en la pestaña «Agente»; el log dice «El agente no pudo sintetizar…» |
 | Agente: «No se pudo usar el micrófono» | El participante negó el permiso o el navegador no permite grabar: puede escribir. Requiere HTTPS (Render lo tiene) |
 | Tras desplegar D-22, el log dice `column s.es_prueba does not exist` | Falta la migración: `dotnet ef migrations add SesionesDePrueba --project backend/Makoto.Api`, commit y desplegar de nuevo |

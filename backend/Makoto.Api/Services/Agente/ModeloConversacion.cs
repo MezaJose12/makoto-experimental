@@ -33,19 +33,31 @@ public sealed class GeminiConversacion(IHttpClientFactory clientes, IConfigurati
         if (Clave is null)
             throw new ProveedorVozException("Falta GoogleAI__ApiKey en Render → Environment.", StatusCodes.Status503ServiceUnavailable);
 
-        using var solicitud = new HttpRequestMessage(HttpMethod.Post, config["GoogleAI:UrlTts"] ?? "v1beta/interactions")
+        // D-25: «low» lo aceptan todos los modelos de texto; «minimal» no (p. ej. gemini-3.8-flash respondió 400).
+        // Si el modelo rechaza el nivel, se reintenta una vez sin thinking_level (el modelo usa su valor por defecto).
+        var nivel = config["Agente:NivelRazonamiento"] ?? "low";
+        JsonNode? json;
+        try { json = await EnviarAsync(Cuerpo(Modelo, instruccionSistema, historial, config.GetValue("Agente:MaxTokens", 1024), nivel), ct); }
+        catch (ProveedorVozException e) when (e.Message.Contains("thinking", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(nivel))
         {
-            Content = JsonContent.Create(Cuerpo(Modelo, instruccionSistema, historial,
-                config.GetValue("Agente:MaxTokens", 400), config["Agente:NivelRazonamiento"] ?? "minimal")),
-        };
-        solicitud.Headers.Add("x-goog-api-key", Clave);
-        using var r = await clientes.CreateClient(GeminiProveedor.NombreCliente).SendAsync(solicitud, ct);
-        if (!r.IsSuccessStatusCode) throw await ErroresProveedor.DesdeAsync("Google AI Studio", r, ct);
-        var json = await r.Content.ReadFromJsonAsync<JsonNode>(ct);
+            json = await EnviarAsync(Cuerpo(Modelo, instruccionSistema, historial, config.GetValue("Agente:MaxTokens", 1024), ""), ct);
+        }
         var texto = LeerTexto(json);
         return string.IsNullOrWhiteSpace(texto)
             ? throw new ProveedorVozException("Gemini respondió sin texto.", StatusCodes.Status502BadGateway)
             : texto;
+    }
+
+    private async Task<JsonNode?> EnviarAsync(JsonObject cuerpo, CancellationToken ct)
+    {
+        using var solicitud = new HttpRequestMessage(HttpMethod.Post, config["GoogleAI:UrlTts"] ?? "v1beta/interactions")
+        {
+            Content = JsonContent.Create(cuerpo),
+        };
+        solicitud.Headers.Add("x-goog-api-key", Clave);
+        using var r = await clientes.CreateClient(GeminiProveedor.NombreCliente).SendAsync(solicitud, ct);
+        if (!r.IsSuccessStatusCode) throw await ErroresProveedor.DesdeAsync("Google AI Studio", r, ct);
+        return await r.Content.ReadFromJsonAsync<JsonNode>(ct);
     }
 
     /// <summary>Cuerpo de la Interactions API: historial como pasos user_input / model_output.</summary>
@@ -64,7 +76,9 @@ public sealed class GeminiConversacion(IHttpClientFactory clientes, IConfigurati
             ["system_instruction"] = sistema,
             ["input"] = pasos,
             ["store"] = false,
-            ["generation_config"] = new JsonObject { ["max_output_tokens"] = maxTokens, ["thinking_level"] = razonamiento },
+            ["generation_config"] = string.IsNullOrEmpty(razonamiento)
+                ? new JsonObject { ["max_output_tokens"] = maxTokens }
+                : new JsonObject { ["max_output_tokens"] = maxTokens, ["thinking_level"] = razonamiento },
         };
     }
 
