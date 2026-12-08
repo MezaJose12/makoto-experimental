@@ -227,6 +227,7 @@ La PWA sigue WCAG 2.2 AA y funciona desde 320 px de ancho, con modo claro y oscu
 - **Botones y opciones de al menos 44 px**; el botón principal lleva `className="principal"` (ancho completo en celular).
 - **Nada se comunica solo con color**: una pendiente dice «Sin responder», un error lleva texto en `role="alert"`.
 - **Formularios largos:** pendientes marcadas solo después del primer intento de envío y `irAPrimeraPendiente()` (`formulario.js`); el botón va en `<div className="acciones-fijas">`.
+- **Barras fijas (D-24):** la cabecera y las etapas (con «Salir del estudio») quedan arriba al desplazarse; la acción principal (`acciones-fijas`, con `centradas` en la bienvenida) queda abajo. `scroll-padding` evita que tapen el elemento con foco.
 - **Cada pantalla del participante** tiene un `<h1>`: al cambiar de paso se actualiza el título de la pestaña y el foco va al encabezado.
 - **Tablas del panel** dentro de `<div className="tabla-scroll" tabIndex={0} role="region" aria-label="…">`.
 - **Sin fuentes ni recursos externos:** la CSP de la API los bloquea y los participantes no deben hacer peticiones a terceros.

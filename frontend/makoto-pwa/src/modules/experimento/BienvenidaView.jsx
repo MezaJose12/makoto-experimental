@@ -24,8 +24,11 @@ export default function BienvenidaView() {
           <li><strong>Anónimo</strong><span>sin nombre, correo ni cédula</span></li>
           <li><strong>Voluntario</strong><span>puedes salir cuando quieras</span></li>
         </ul>
-        <button className="principal" onClick={() => navegar(`/estudio${search}`)}>{continuar ? 'Continuar mi participación →' : 'Participar en el estudio →'}</button>
-        <p className="nota ayuda">Ingeniería en Tecnologías de la Información · Proyecto de titulación</p>
+        {/* D-24: la acción principal queda fija abajo y centrada, visible aunque se desplace la página */}
+        <div className="acciones-fijas centradas">
+          <button className="principal" onClick={() => navegar(`/estudio${search}`)}>{continuar ? 'Continuar mi participación →' : 'Participar en el estudio →'}</button>
+          <p className="nota">Ingeniería en Tecnologías de la Información · Proyecto de titulación</p>
+        </div>
       </section>
       <p className="nota centro"><Link to="/admin">Acceso administrador</Link></p>
     </div>

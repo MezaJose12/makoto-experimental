@@ -207,9 +207,11 @@ export default function ExperimentoView() {
   // D-21: las etapas encabezan cada pantalla del estudio
   const enCurso = sesion && ['perfil', 'preparacion', 'escucha', 'evaluacion', 'fin'].includes(paso)
   const etapas = (
-    <>
+    // D-24: las etapas, el aviso de prueba y «Salir del estudio» quedan fijos arriba al desplazarse
+    <div className="cabecera-estudio">
       {/* D-22: aviso visible en las sesiones de prueba (demo, piloto): no cuentan en los resultados */}
       {sesion?.esPrueba && enCurso && <p className="aviso-prueba" role="note">Sesión de prueba · estas respuestas no cuentan en el estudio</p>}
+      <div className="cabecera-fila">
       <Etapas actual={ETAPA_DE[paso]} avance={paso === 'escucha' || paso === 'evaluacion' ? (actual - 1 + (paso === 'evaluacion' ? 0.5 : 0)) / total : null} />
       {enCurso && (
         <div className="salir">
@@ -225,7 +227,8 @@ export default function ExperimentoView() {
           </dialog>
         </div>
       )}
-    </>
+      </div>
+    </div>
   )
 
   // ── D-22 · Sesión cerrada por inactividad o salida voluntaria ──

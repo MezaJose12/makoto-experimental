@@ -389,3 +389,27 @@ input[type=url], input[type=email], input[type=search], input[type=date] {
   .tabla-tarjetas td::before { content: attr(data-label); font-size: .78rem; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; text-align: left; }
   .tabla-tarjetas .vs-acciones { justify-content: flex-end; }
 }
+
+/* ── D-24: cabecera y etapas fijas arriba; acción de la bienvenida fija abajo y centrada ── */
+:root { --alto-barra: 56px; }
+.barra { position: sticky; top: 0; z-index: 6; height: var(--alto-barra); flex-wrap: nowrap; overflow: hidden; }
+.barra .nota { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Lo que recibe el foco nunca queda tapado por las barras fijas (WCAG 2.4.11) */
+html { scroll-padding-top: calc(var(--alto-barra) + 96px); scroll-padding-bottom: 96px; }
+/* El fondo se extiende a todo el ancho con border-image (sin 100vw, que provoca desplazamiento lateral) */
+.cabecera-estudio { position: sticky; top: var(--alto-barra); z-index: 5; margin: -20px 0 0; padding: 12px 0 10px;
+  display: flex; flex-direction: column; gap: 8px;
+  border-image: linear-gradient(to top, var(--borde) 1px, var(--fondo) 1px) fill 0 / 0 / 0 100vmax; }
+@media (min-width: 640px) { .cabecera-estudio { margin-top: -32px; padding: 14px 0 12px; } }
+.cabecera-fila { display: flex; align-items: center; gap: 8px 16px; max-width: 720px; width: 100%; margin: 0 auto; }
+.cabecera-fila nav { flex: 1; min-width: 0; }
+.cabecera-fila .salir { margin: 0; width: auto; flex: none; }
+.cabecera-estudio .aviso-prueba { padding: 4px 12px; }
+.acciones-fijas.centradas { flex-direction: column; justify-content: center; text-align: center; gap: 6px; }
+.acciones-fijas.centradas .nota { margin: 0; font-size: .8rem; }
+@media (min-width: 560px) { .acciones-fijas.centradas .principal { min-width: 280px; } }
+/* D-24: en celular la etiqueta de la etapa actual va en una sola línea (la última se alinea a la derecha) */
+@media (max-width: 420px) {
+  .etapas li.actual span { white-space: nowrap; }
+  .etapas li.actual:last-child span { align-self: flex-end; }
+}
