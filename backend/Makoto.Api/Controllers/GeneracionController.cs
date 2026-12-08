@@ -23,10 +23,20 @@ public class GeneracionController(IEnumerable<IProveedorVoz> proveedores, ILogge
     public IReadOnlyList<ProveedorVozResponse> Proveedores() =>
         proveedores.Select(p => new ProveedorVozResponse(p.Id, p.Nombre, p.Configurado)).ToList();
 
+    /// <summary>Voces de la cuenta. ?coleccion=id de una colección · ?idioma=es (ISO 639-1).</summary>
     [HttpGet("{proveedor}/voces")]
     [ProducesResponseType<IReadOnlyList<VozIA>>(StatusCodes.Status200OK)]
-    public Task<IActionResult> Voces(string proveedor, CancellationToken ct) =>
-        Ejecutar(proveedor, async p => Ok(await p.VocesAsync(ct)));
+    public Task<IActionResult> Voces(string proveedor, [FromQuery] string? coleccion, [FromQuery] string? idioma, CancellationToken ct) =>
+        Ejecutar(proveedor, async p => Ok(await p.VocesAsync(Limpiar(coleccion, 64), Limpiar(idioma, 8), ct)));
+
+    [HttpGet("{proveedor}/colecciones")]
+    [ProducesResponseType<IReadOnlyList<ColeccionIA>>(StatusCodes.Status200OK)]
+    public Task<IActionResult> Colecciones(string proveedor, CancellationToken ct) =>
+        Ejecutar(proveedor, async p => Ok(await p.ColeccionesAsync(ct)));
+
+    // Solo letras, números, guion y guion bajo: el valor viaja en la URL del proveedor
+    private static string? Limpiar(string? valor, int max) =>
+        string.IsNullOrWhiteSpace(valor) || valor.Length > max || !valor.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? null : valor;
 
     [HttpGet("{proveedor}/modelos")]
     [ProducesResponseType<IReadOnlyList<ModeloIA>>(StatusCodes.Status200OK)]

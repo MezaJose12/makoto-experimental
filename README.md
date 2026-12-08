@@ -200,9 +200,11 @@ Ningún F0 cae en la banda ambigua de 145–165 Hz.
 Panel → Dashboard → **«Generar voz con IA»** (`/admin/generar-voz`, solo Admin):
 
 1. **Claves (una vez):** Render → Environment → `ElevenLabs__ApiKey` (elevenlabs.io → Developers → API Keys, con permiso de *Text to Speech* y *Voices: read*) y `GoogleAI__ApiKey` (aistudio.google.com → Get API key) → *Save, rebuild and deploy*. Sin clave, el proveedor aparece «sin clave».
-2. **Proveedor, voz y modelo.** ElevenLabs lista las voces de su cuenta (incluidas las de la biblioteca que agregue a «My Voices»); Gemini muestra sus 30 voces prediseñadas. Ajustes: ElevenLabs → estabilidad, similitud, velocidad y semilla; Gemini → estilo de la lectura en lenguaje natural.
+2. **Proveedor, voz y modelo.** ElevenLabs lista las voces de «Mis Voces», con filtro por **colección** y por **idioma** (por defecto español; muestra el acento verificado, p. ej. «es · latin american»). Para usar una voz de «Explorar», agréguela antes a «Mis Voces» o a una colección. Gemini muestra sus 30 voces prediseñadas, todas multilingües (se escuchan en aistudio.google.com → Generate speech). Ajustes: ElevenLabs → estabilidad, similitud, velocidad y semilla; Gemini → estilo de la lectura en lenguaje natural.
 3. **Generar toma:** el guion del estudio se envía al proveedor y vuelve el audio para escucharlo. Genere varias y compárelas (hasta 8; se pierden al salir). Cada toma gasta saldo (≈ 560 caracteres).
 4. **Usar esta toma → Analizar con Praat → F0 objetivo de la celda → Certificar y agregar.** Queda inactiva en «Voces» (origen ElevenLabs o Google AI Studio); actívela allí.
+
+**Costos:** con cuentas gratuitas no se cobra nada. ElevenLabs gratis trae créditos mensuales y, al agotarse, la API responde «sin saldo» hasta el mes siguiente (el saldo se ve en elevenlabs.io → su perfil → Suscripción/Uso). Gemini en AI Studio es gratis mientras el proyecto no tenga facturación de Google Cloud activada; tiene límites diarios y en el nivel gratuito Google puede usar los textos para mejorar sus productos (el guion no tiene datos personales). El uso se ve en aistudio.google.com → Dashboard → Usage / Rate limits.
 
 Reglas para el estudio: el **mismo guion** y, en Gemini, el **mismo estilo** para todas las voces; ajuste la velocidad para que las duraciones de las activas difieran menos de 1 s.
 

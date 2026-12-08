@@ -171,7 +171,12 @@ export const salud = () => request('/health/ready')
 // Makoto llama al proveedor con la clave de Render; aquí solo viaja el JWT del panel.
 export const generacion = {
   proveedores: (token) => request('/api/admin/generacion', conClave(token)),
-  voces: (token, proveedor) => request(`/api/admin/generacion/${proveedor}/voces`, conClave(token)),
+  // filtros = { coleccion, idioma } (ElevenLabs: colecciones de «Mis Voces» e idioma ISO, p. ej. «es»)
+  voces: (token, proveedor, filtros = {}) => {
+    const q = new URLSearchParams(Object.entries(filtros).filter(([, v]) => v)).toString()
+    return request(`/api/admin/generacion/${proveedor}/voces${q ? `?${q}` : ''}`, conClave(token))
+  },
+  colecciones: (token, proveedor) => request(`/api/admin/generacion/${proveedor}/colecciones`, conClave(token)),
   modelos: (token, proveedor) => request(`/api/admin/generacion/${proveedor}/modelos`, conClave(token)),
   // Devuelve { blob, modelo }: el audio de la toma (MP3 o WAV) para escucharlo y, si se elige, certificarlo
   generar: async (token, proveedor, datos) => {

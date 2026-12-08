@@ -16,7 +16,9 @@ namespace Makoto.Api.Services.VocesIA;
 //   SHA-256). Ninguna voz generada entra al estudio sin certificar (D-19).
 // ─────────────────────────────────────────────────────────────────────────────
 
-public sealed record VozIA(string Id, string Nombre, string? Genero, string? Descripcion);
+public sealed record VozIA(string Id, string Nombre, string? Genero, string? Descripcion, IReadOnlyList<string>? Idiomas = null);
+/// <summary>D-19: colección de voces del proveedor (ElevenLabs → «Colecciones» en Mis Voces).</summary>
+public sealed record ColeccionIA(string Id, string Nombre);
 public sealed record ModeloIA(string Id, string Nombre);
 public sealed record SolicitudVozIA(string VozId, string Texto, string? Modelo, string? Estilo,
                                     double? Estabilidad, double? Similitud, double? Velocidad, long? Semilla);
@@ -33,7 +35,9 @@ public interface IProveedorVoz
     string Id { get; }
     string Nombre { get; }
     bool Configurado { get; }
-    Task<IReadOnlyList<VozIA>> VocesAsync(CancellationToken ct);
+    /// <summary>Voces de la cuenta. coleccion: id de una colección; idioma: código ISO 639-1 (p. ej. «es»).</summary>
+    Task<IReadOnlyList<VozIA>> VocesAsync(string? coleccion, string? idioma, CancellationToken ct);
+    Task<IReadOnlyList<ColeccionIA>> ColeccionesAsync(CancellationToken ct);
     Task<IReadOnlyList<ModeloIA>> ModelosAsync(CancellationToken ct);
     Task<AudioIA> GenerarAsync(SolicitudVozIA solicitud, CancellationToken ct);
 }
@@ -88,28 +92,68 @@ public sealed class ElevenLabsProveedor(IHttpClientFactory clientes, IConfigurat
         return c;
     }
 
-    public async Task<IReadOnlyList<VozIA>> VocesAsync(CancellationToken ct)
+    public async Task<IReadOnlyList<VozIA>> VocesAsync(string? coleccion, string? idioma, CancellationToken ct)
     {
-        using var r = await Cliente().GetAsync("v2/voices?page_size=100&include_total_count=false", ct);
-        if (!r.IsSuccessStatusCode) throw await ErroresProveedor.DesdeAsync(Nombre, r, ct);
+        // «Mis Voces» de la cuenta, filtradas por colección o idioma si se piden (hasta 3 páginas de 100)
+        var cliente = Cliente();
+        var voces = new List<VozIA>();
+        string? pagina = null;
+        for (var n = 0; n < 3; n++)
+        {
+            var url = "v2/voices?page_size=100&include_total_count=false&sort=name&sort_direction=asc"
+                      + (string.IsNullOrWhiteSpace(coleccion) ? "" : $"&collection_id={Uri.EscapeDataString(coleccion)}")
+                      + (string.IsNullOrWhiteSpace(idioma) ? "" : $"&language={Uri.EscapeDataString(idioma)}")
+                      + (pagina is null ? "" : $"&next_page_token={Uri.EscapeDataString(pagina)}");
+            using var r = await cliente.GetAsync(url, ct);
+            if (!r.IsSuccessStatusCode) throw await ErroresProveedor.DesdeAsync(Nombre, r, ct);
+            var json = await r.Content.ReadFromJsonAsync<JsonObject>(ct);
+            voces.AddRange((json?["voices"]?.AsArray() ?? []).Select(LeerVoz).Where(v => v.Id.Length > 0));
+            pagina = json?["has_more"]?.GetValue<bool>() == true ? Texto(json["next_page_token"]) : null;
+            if (pagina is null) break;
+        }
+        return voces;
+    }
+
+    private static string? Texto(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
+
+    /// <summary>Nombre, género (labels o sharing.labels), descripción e idiomas verificados («es · Latinoamericano»).</summary>
+    private static VozIA LeerVoz(JsonNode? v)
+    {
+        var etiquetas = v?["labels"];
+        var compartidas = v?["sharing"]?["labels"];
+        string? Etiqueta(string clave) => Texto(etiquetas?[clave]) ?? Texto(compartidas?[clave]);
+        var idiomas = (v?["verified_languages"]?.AsArray() ?? [])
+            .Select(l => string.Join(" · ", new[] { Texto(l?["language"]), Texto(l?["accent"]) }.Where(x => x is not null)))
+            .Where(x => x.Length > 0).Distinct().ToList();
+        if (idiomas.Count == 0 && Etiqueta("language") is { } idioma)
+            idiomas.Add(string.Join(" · ", new[] { idioma, Etiqueta("accent") }.Where(x => x is not null)));
+        return new VozIA(
+            Texto(v?["voice_id"]) ?? "",
+            Texto(v?["name"]) ?? "",
+            Etiqueta("gender"),
+            string.Join(" · ", new[] { Etiqueta("age"), Etiqueta("descriptive") ?? Etiqueta("description"), Texto(v?["category"]) }
+                .Where(x => !string.IsNullOrWhiteSpace(x))),
+            idiomas);
+    }
+
+    public async Task<IReadOnlyList<ColeccionIA>> ColeccionesAsync(CancellationToken ct)
+    {
+        using var r = await Cliente().GetAsync("v1/voices/collections", ct);
+        // Sin permiso o sin colecciones: el panel simplemente no muestra el filtro
+        if (!r.IsSuccessStatusCode) return [];
         var json = await r.Content.ReadFromJsonAsync<JsonObject>(ct);
-        return (json?["voices"]?.AsArray() ?? [])
-            .Select(v => new VozIA(
-                v?["voice_id"]?.GetValue<string>() ?? "",
-                v?["name"]?.GetValue<string>() ?? "",
-                v?["labels"]?["gender"]?.GetValue<string>(),
-                string.Join(" · ", new[] { v?["labels"]?["accent"]?.GetValue<string>(), v?["labels"]?["age"]?.GetValue<string>(),
-                                           v?["labels"]?["description"]?.GetValue<string>(), v?["category"]?.GetValue<string>() }
-                    .Where(x => !string.IsNullOrWhiteSpace(x)))))
-            .Where(v => v.Id.Length > 0)
-            .OrderBy(v => v.Nombre, StringComparer.CurrentCultureIgnoreCase)
+        return (json?["collections"]?.AsArray() ?? [])
+            .Select(c => new ColeccionIA(Texto(c?["collection_id"]) ?? "", Texto(c?["title"]) ?? "Sin nombre"))
+            .Where(c => c.Id.Length > 0)
             .ToList();
     }
 
     public async Task<IReadOnlyList<ModeloIA>> ModelosAsync(CancellationToken ct)
     {
         using var r = await Cliente().GetAsync("v1/models", ct);
-        if (!r.IsSuccessStatusCode) throw await ErroresProveedor.DesdeAsync(Nombre, r, ct);
+        // Una clave con permisos limitados puede no leer los modelos: se ofrece el modelo por defecto
+        if (!r.IsSuccessStatusCode)
+            return [new ModeloIA(config["ElevenLabs:Modelo"] ?? "eleven_multilingual_v2", config["ElevenLabs:Modelo"] ?? "Eleven Multilingual v2")];
         var json = await r.Content.ReadFromJsonAsync<JsonArray>(ct);
         return (json ?? [])
             .Where(m => m?["can_do_text_to_speech"]?.GetValue<bool>() == true)
@@ -170,7 +214,9 @@ public sealed class GeminiProveedor(IHttpClientFactory clientes, IConfiguration 
         new("Sadachbia", "Sadachbia", null, "Vivaz"), new("Sadaltager", "Sadaltager", null, "Experta"), new("Sulafat", "Sulafat", null, "Cálida"),
     ];
 
-    public Task<IReadOnlyList<VozIA>> VocesAsync(CancellationToken ct) => Task.FromResult(Predisenadas);
+    // Las voces prediseñadas son multilingües (hablan español); Gemini no tiene colecciones
+    public Task<IReadOnlyList<VozIA>> VocesAsync(string? coleccion, string? idioma, CancellationToken ct) => Task.FromResult(Predisenadas);
+    public Task<IReadOnlyList<ColeccionIA>> ColeccionesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ColeccionIA>>([]);
 
     public Task<IReadOnlyList<ModeloIA>> ModelosAsync(CancellationToken ct)
     {

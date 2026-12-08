@@ -13,6 +13,8 @@ import CertificarPista from './CertificarPista.jsx'
 
 const ESTILO_GEMINI = 'Habla en español latinoamericano neutro, con tono cálido, calmado y empático, a un ritmo pausado.'
 const MAX_TOMAS = 8
+// D-19: idiomas para filtrar las voces de ElevenLabs (código ISO 639-1 que entiende su API)
+const IDIOMAS = [['es', 'Español'], ['', 'Todos los idiomas'], ['en', 'Inglés'], ['pt', 'Portugués']]
 const GENERO = { female: 'Femenino', male: 'Masculino', femenino: 'Femenino', masculino: 'Masculino' }
 const mensaje = (e) => {
   if (e?.status === 401) return 'La sesión venció. Vuelva a iniciar sesión.'
@@ -35,7 +37,10 @@ export default function GenerarVozView() {
   const { token, salir } = useOutletContext()
   const [proveedores, setProveedores] = useState(null)
   const [proveedor, setProveedor] = useState('elevenlabs')
-  const [catalogo, setCatalogo] = useState({})          // proveedor → { voces, modelos } (se carga una vez)
+  const [catalogo, setCatalogo] = useState({})          // proveedor → { modelos, colecciones } (una vez)
+  const [voces, setVoces] = useState(null)
+  const [coleccion, setColeccion] = useState('')
+  const [idioma, setIdioma] = useState('es')
   const [vozId, setVozId] = useState('')
   const [modelo, setModelo] = useState('')
   const [texto, setTexto] = useState(GUION)
@@ -62,23 +67,38 @@ export default function GenerarVozView() {
 
   const actual = proveedores?.find((p) => p.id === proveedor)
   const cargado = Boolean(catalogo[proveedor])
-  // Voces y modelos del proveedor elegido (una sola vez por proveedor)
+  // Modelos y colecciones del proveedor elegido (una sola vez por proveedor)
   useEffect(() => {
     if (!actual?.configurado || cargado) return
     let vivo = true
-    Promise.all([generacion.voces(token, proveedor), generacion.modelos(token, proveedor)])
-      .then(([v, m]) => vivo && setCatalogo((c) => ({ ...c, [proveedor]: { voces: v, modelos: m } })))
+    Promise.all([generacion.modelos(token, proveedor), generacion.colecciones(token, proveedor).catch(() => [])])
+      .then(([m, c]) => vivo && setCatalogo((x) => ({ ...x, [proveedor]: { modelos: m, colecciones: c } })))
       .catch((e) => vivo && (e?.status === 401 ? salir() : setError(mensaje(e))))
     return () => { vivo = false }
   }, [token, proveedor, actual?.configurado, cargado, salir])
 
-  const voces = catalogo[proveedor]?.voces ?? null
+  // Voces: se vuelven a pedir al cambiar de proveedor, colección o idioma
+  const filtros = proveedor === 'elevenlabs' ? { coleccion, idioma } : {}
+  const claveFiltros = `${proveedor}|${filtros.coleccion ?? ''}|${filtros.idioma ?? ''}`
+  useEffect(() => {
+    if (!actual?.configurado) return
+    let vivo = true
+    const [p, c, i] = claveFiltros.split('|')
+    generacion.voces(token, p, { coleccion: c, idioma: i })
+      .then((v) => vivo && setVoces(v))
+      .catch((e) => vivo && (e?.status === 401 ? salir() : setError(mensaje(e))))
+    return () => { vivo = false }
+  }, [token, claveFiltros, actual?.configurado, salir])
+
   const modelos = catalogo[proveedor]?.modelos ?? []
+  const colecciones = catalogo[proveedor]?.colecciones ?? []
   const modeloElegido = modelos.some((m) => m.id === modelo) ? modelo : (modelos[0]?.id ?? '')
-  function elegirProveedor(id) { setProveedor(id); setVozId(''); setModelo(''); setError('') }
+  function elegirProveedor(id) { setProveedor(id); setVoces(null); setVozId(''); setModelo(''); setColeccion(''); setError('') }
+  function cambiarFiltro(set) { return (e) => { set(e.target.value); setVoces(null); setVozId('') } }
 
   const voz = voces?.find((v) => v.id === vozId)
-  const visibles = voces?.filter((v) => !filtro || `${v.nombre} ${v.descripcion ?? ''} ${v.genero ?? ''}`.toLowerCase().includes(filtro.toLowerCase())) ?? []
+  const visibles = voces?.filter((v) => !filtro || `${v.nombre} ${v.descripcion ?? ''} ${v.genero ?? ''} ${(v.idiomas ?? []).join(' ')}`
+    .toLowerCase().includes(filtro.toLowerCase())) ?? []
 
   async function generar(e) {
     e.preventDefault()
@@ -143,6 +163,26 @@ export default function GenerarVozView() {
       {actual?.configurado && (
         <form className="tarjeta ancha" onSubmit={generar} aria-labelledby="paso-voz">
           <h2 id="paso-voz">2 · Voz y ajustes</h2>
+          {proveedor === 'elevenlabs' ? (
+            <div className="vs-rejilla">
+              {colecciones.length > 0 && (
+                <label className="vs-bloque" htmlFor="coleccion">Colección
+                  <select id="coleccion" className="vs-campo" value={coleccion} onChange={cambiarFiltro(setColeccion)}>
+                    <option value="">Todas mis voces</option>
+                    {colecciones.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                  </select>
+                </label>
+              )}
+              <label className="vs-bloque" htmlFor="idioma">Idioma
+                <select id="idioma" className="vs-campo" value={idioma} onChange={cambiarFiltro(setIdioma)}>
+                  {IDIOMAS.map(([v, e]) => <option key={v || 'todos'} value={v}>{e}</option>)}
+                </select>
+              </label>
+            </div>
+          ) : (
+            <p className="nota">Las 30 voces de Google AI Studio son multilingües: todas leen el guion en español. Puede escucharlas en
+              aistudio.google.com → <strong>Generate speech</strong>.</p>
+          )}
           <div className="vs-rejilla">
             <label className="vs-bloque" htmlFor="filtro">Buscar voz
               <input id="filtro" type="search" className="vs-campo" value={filtro} onChange={(e) => setFiltro(e.target.value)}
@@ -150,9 +190,11 @@ export default function GenerarVozView() {
             </label>
             <label className="vs-bloque" htmlFor="voz">Voz ({visibles.length})
               <select id="voz" className="vs-campo" value={vozId} onChange={(e) => setVozId(e.target.value)} required>
-                <option value="">{voces ? 'Elija una voz…' : 'Cargando…'}</option>
+                <option value="">{!voces ? 'Cargando…' : visibles.length ? 'Elija una voz…' : 'Sin voces con este filtro'}</option>
                 {visibles.map((v) => (
-                  <option key={v.id} value={v.id}>{v.nombre}{v.genero ? ` · ${v.genero}` : ''}{v.descripcion ? ` · ${v.descripcion}` : ''}</option>
+                  <option key={v.id} value={v.id}>
+                    {v.nombre}{v.genero ? ` · ${v.genero}` : ''}{v.idiomas?.length ? ` · ${v.idiomas.join(', ')}` : ''}{v.descripcion ? ` · ${v.descripcion}` : ''}
+                  </option>
                 ))}
               </select>
             </label>
