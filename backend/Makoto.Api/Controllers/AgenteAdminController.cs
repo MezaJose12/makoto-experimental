@@ -35,7 +35,7 @@ public class AgenteAdminController(MakotoDbContext db, AjustesAgente ajustes, IE
         var crisis = await db.Conversaciones.CountAsync(c => c.Crisis, ct);
         return new AgenteConfigResponse(ajustes.Activo, ajustes.Nombre, ajustes.MaxTurnos, ajustes.ContactoAyuda,
             modelo.Configurado, proveedores.Any(p => p.Id == "elevenlabs" && p.Configurado),
-            (modelo as GeminiConversacion)?.Modelo ?? "—", voces, total, crisis);
+            (modelo as GeminiConversacion) is { } g ? string.Join(" → ", g.Modelos) : "—", voces, total, crisis);
     }
 
     [HttpPut]
