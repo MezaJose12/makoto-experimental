@@ -54,10 +54,10 @@ public sealed class SubirVozForm
 
     public bool AjustarF0 { get; set; }
 
-    [RegularExpression("^(Subida|Grabacion|Clonada)$")]
+    [RegularExpression("^(Subida|Grabacion|Clonada|ElevenLabs|Gemini)$")]   // D-19: voces generadas con IA
     public string Origen { get; set; } = OrigenVoz.Subida;
 
-    [MaxLength(100)] public string? VozTts { get; set; }   // A5: voz clonada de origen (nombre en Voice Studio)
+    [MaxLength(100)] public string? VozTts { get; set; }   // A5: voz clonada de origen · D-19: «modelo · voz» del proveedor de IA
 }
 
 /// <summary>Resultado de subir y certificar una pista: la voz creada y lo que midió Praat.</summary>
@@ -79,3 +79,18 @@ public sealed class AnalizarVozForm
 public sealed record AnalisisVozResponse(
     MedicionResponse Original, decimal? DuracionReferenciaS, decimal? DiferenciaDuracionS, ParametrosResponse Parametros);
 
+
+// ── D-19 · Generación de voces con IA ──
+
+public sealed record ProveedorVozResponse(string Id, string Nombre, bool Configurado);
+
+/// <summary>Una toma del guion. Estabilidad, similitud, velocidad y semilla: ElevenLabs. Estilo: Gemini.</summary>
+public sealed record GenerarVozRequest(
+    [Required, StringLength(100, MinimumLength = 1)] string VozId,
+    [Required, StringLength(2500, MinimumLength = 10, ErrorMessage = "El texto debe tener de 10 a 2500 caracteres.")] string Texto,
+    [StringLength(80)] string? Modelo,
+    [StringLength(300)] string? Estilo,
+    [Range(0.0, 1.0)] double? Estabilidad,
+    [Range(0.0, 1.0)] double? Similitud,
+    [Range(0.7, 1.2)] double? Velocidad,
+    [Range(0L, 4294967295L)] long? Semilla);

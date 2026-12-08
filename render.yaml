@@ -33,3 +33,8 @@ services:
       # Solo vive aquí: el panel nunca la recibe. La URL del túnel se pega desde /admin/voz-desde-audio.
       - key: VoiceStudio__ApiKey
         sync: false
+      # D-19: voces con IA desde el panel (opcionales). Solo aquí: el navegador nunca las recibe.
+      - key: ElevenLabs__ApiKey
+        sync: false
+      - key: GoogleAI__ApiKey
+        sync: false

@@ -167,6 +167,7 @@ tools/audio-pipeline (offline, Python): guion.txt ─Azure TTS─▶ crudos/*.wa
 | `src/modules/experimento/borrador.js` | D-22: borradores de los cuestionarios en `sessionStorage` (recargar no borra respuestas) | D-22 ✅ |
 | `src/modules/dashboard/EstudioView.jsx` | D-22: pantalla «Estudio y QR»: códigos del estudio y de prueba, meta, enlaces y QR (librería `qrcode`, se carga solo en esta pantalla) | D-22 ✅ |
 | `src/modules/dashboard/DetalleSesion.jsx` | D-23: línea de tiempo de la telemetría de una sesión, en un diálogo desde «Sesiones recientes» | D-23 ✅ |
+| `src/modules/dashboard/GenerarVozView.jsx` | D-19: Tarjeta 2 «Generar voz con IA»: proveedor, voz, modelo y ajustes, tomas para comparar y certificación con `CertificarPista` | D-19 ✅ |
 | `src/modules/test/TestView.jsx` | Marcador de posición de la ruta `/test` (el Test vive ahora dentro del flujo del Experimento) | 🧊 |
 | `src/modules/experimento/BienvenidaView.jsx` | D-17: raíz del sitio. Presenta el estudio, botón «Participar» (conserva `?codigo=`) y enlace discreto al panel | D-17 ✅ |
 | `src/modules/experimento/PerfilParticipante.jsx` | D-17: perfil anónimo al inicio (edad, sexo, carrera, semestre, experiencia) y PSS-4 | D-17 ✅ |

@@ -77,6 +77,19 @@ builder.Services.AddScoped<RegistroAccesos>();
 // 10 min de tiempo máximo: subir un video de 100 MB por el túnel puede tardar.
 builder.Services.AddScoped<VoiceStudioConexion>();
 builder.Services.AddHttpClient(VoiceStudioConexion.NombreCliente, c => c.Timeout = TimeSpan.FromMinutes(10));
+// D-19: voces con IA desde el panel. Claves solo en Render (ElevenLabs__ApiKey, GoogleAI__ApiKey).
+builder.Services.AddHttpClient(Makoto.Api.Services.VocesIA.ElevenLabsProveedor.NombreCliente, c =>
+{
+    c.BaseAddress = new Uri("https://api.elevenlabs.io/");
+    c.Timeout = TimeSpan.FromMinutes(2);
+});
+builder.Services.AddHttpClient(Makoto.Api.Services.VocesIA.GeminiProveedor.NombreCliente, c =>
+{
+    c.BaseAddress = new Uri("https://generativelanguage.googleapis.com/");
+    c.Timeout = TimeSpan.FromMinutes(2);
+});
+builder.Services.AddSingleton<Makoto.Api.Services.VocesIA.IProveedorVoz, Makoto.Api.Services.VocesIA.ElevenLabsProveedor>();
+builder.Services.AddSingleton<Makoto.Api.Services.VocesIA.IProveedorVoz, Makoto.Api.Services.VocesIA.GeminiProveedor>();
 
 // ── CORS: solo los orígenes configurados (la PWA) ────────────────────────
 var origenes = builder.Configuration.GetSection("Cors:Origenes").Get<string[]>() ?? [];

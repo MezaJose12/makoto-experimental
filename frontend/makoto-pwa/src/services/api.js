@@ -166,3 +166,22 @@ export const voces = {
 }
 
 export const salud = () => request('/health/ready')
+
+// ── D-19 · Generar voces con IA (ElevenLabs y Google AI Studio). Solo Admin. ──
+// Makoto llama al proveedor con la clave de Render; aquí solo viaja el JWT del panel.
+export const generacion = {
+  proveedores: (token) => request('/api/admin/generacion', conClave(token)),
+  voces: (token, proveedor) => request(`/api/admin/generacion/${proveedor}/voces`, conClave(token)),
+  modelos: (token, proveedor) => request(`/api/admin/generacion/${proveedor}/modelos`, conClave(token)),
+  // Devuelve { blob, modelo }: el audio de la toma (MP3 o WAV) para escucharlo y, si se elige, certificarlo
+  generar: async (token, proveedor, datos) => {
+    const r = await fetch(`${BASE_URL}/api/admin/generacion/${proveedor}/generar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...autorizacion(token) },
+      body: JSON.stringify(datos),
+    })
+    if (!r.ok) throw new ApiError(r.status, await r.json().catch(() => null))
+    return { blob: await r.blob(), modelo: r.headers.get('X-Modelo') }
+  },
+}
+

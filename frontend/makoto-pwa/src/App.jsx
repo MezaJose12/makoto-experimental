@@ -9,6 +9,7 @@ import CuentaView from './modules/dashboard/CuentaView.jsx'
 import VocesView from './modules/dashboard/VocesView.jsx'
 import VocesPersonalizadasView from './modules/dashboard/VocesPersonalizadasView.jsx'
 import EstudioView from './modules/dashboard/EstudioView.jsx'
+import GenerarVozView from './modules/dashboard/GenerarVozView.jsx'
 
 export default function App() {
   return (
@@ -40,6 +41,8 @@ export default function App() {
             <Route path="cuenta" element={<CuentaView />} />
             {/* D-22: códigos del estudio y de prueba, meta y QR */}
             <Route path="estudio" element={<EstudioView />} />
+            {/* D-19: voces con ElevenLabs y Google AI Studio (Tarjeta 2) */}
+            <Route path="generar-voz" element={<GenerarVozView />} />
           </Route>
           {/* D-21: página 404 con salida (heurística: ayudar a recuperarse) */}
           <Route path="*" element={

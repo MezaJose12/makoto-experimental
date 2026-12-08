@@ -413,3 +413,14 @@ html { scroll-padding-top: calc(var(--alto-barra) + 96px); scroll-padding-bottom
   .etapas li.actual span { white-space: nowrap; }
   .etapas li.actual:last-child span { align-self: flex-end; }
 }
+
+/* ── D-19: tomas generadas con IA ── */
+.tomas { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.toma { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 12px 14px; border: 1.5px solid var(--borde); border-radius: var(--radio); background: var(--superficie); }
+.toma.elegida { border-color: var(--acento); background: var(--acento-suave); }
+.toma p { margin: 2px 0 0; }
+.toma audio { width: 100%; height: 40px; }
+@media (min-width: 900px) { .toma { grid-template-columns: minmax(0, 1.2fr) minmax(220px, 1fr) auto; align-items: center; } }
+.vs-bloque output { float: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+a.boton.secundario { background: var(--superficie); color: var(--acento); border-color: var(--acento); }
+a.boton.secundario:hover { background: var(--acento-suave); color: var(--acento); }

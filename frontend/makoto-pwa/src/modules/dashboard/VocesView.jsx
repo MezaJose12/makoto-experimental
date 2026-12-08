@@ -10,7 +10,8 @@ import { voces as api } from '../../services/api.js'
 // El rol Investigador ve la lista y escucha las voces, pero no puede cambiar nada.
 
 const MAX_SUBIDA = 50 * 1024 * 1024
-const ORIGENES = { Azure: 'Azure', Subida: 'Pista subida', Grabacion: 'Grabación', Clonada: 'Clonada (XTTS)' }
+// D-19: ElevenLabs y Gemini (Google AI Studio) generadas desde el panel
+const ORIGENES = { Azure: 'Azure', Subida: 'Pista subida', Grabacion: 'Grabación', Clonada: 'Clonada (XTTS)', ElevenLabs: 'ElevenLabs', Gemini: 'Google AI Studio' }
 const NIVELES = { Grave: 'Grave', Neutra: 'Neutra', Aguda: 'Aguda' }
 
 const num = (v, dec = 1) => (v == null ? '—' : Number(v).toLocaleString('es', { minimumFractionDigits: dec, maximumFractionDigits: dec }))

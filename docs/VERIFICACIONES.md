@@ -11,6 +11,17 @@ Listas de comprobación que acompañaron cada revisión técnica. Se movieron aq
 - [ ] `tools\verificar.ps1` en verde (sin Docker).
 - [ ] `docs/ARQUITECTURA.md` y `docs/API.md` describen el sistema desplegado.
 
+## Verificación de D-19 (generar voces con IA)
+
+En el container: lectura de la respuesta de Gemini y conversión PCM → WAV probadas (`ProveedoresVozTests`); la pantalla, con 0 violaciones de axe en celular y PC. En Render, con las claves cargadas:
+
+- [ ] Tarjeta 2 «Generar voz con IA»: los dos proveedores aparecen sin «sin clave».
+- [ ] ElevenLabs: se listan las voces y los modelos; «Generar toma» devuelve un audio que se escucha completo.
+- [ ] Google AI Studio: se listan las 30 voces; con el estilo por defecto la toma suena en español.
+- [ ] «Usar esta toma» → «Analizar con Praat» muestra F0 y duración → «Certificar y agregar» con el F0 de una celda.
+- [ ] En «Voces» aparece inactiva con origen ElevenLabs o Google AI Studio; activarla y completar una sesión de prueba con ella.
+- [ ] Con la cuenta Investigador la pantalla no se puede abrir (403).
+
 ## Verificación de D-22 (sesiones de prueba, ajustes, borradores y salida)
 
 En el container: 0 violaciones de axe en las pantallas nuevas; borrador recuperado tras recargar con el mismo orden de PETS. En Render (después de la migración `SesionesDePrueba`):

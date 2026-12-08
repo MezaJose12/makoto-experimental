@@ -195,6 +195,17 @@ python certificar.py
 
 Ningún F0 cae en la banda ambigua de 145–165 Hz.
 
+## Generar voces con IA (D-19 · Tarjeta 2)
+
+Panel → Dashboard → **«Generar voz con IA»** (`/admin/generar-voz`, solo Admin):
+
+1. **Claves (una vez):** Render → Environment → `ElevenLabs__ApiKey` (elevenlabs.io → Developers → API Keys, con permiso de *Text to Speech* y *Voices: read*) y `GoogleAI__ApiKey` (aistudio.google.com → Get API key) → *Save, rebuild and deploy*. Sin clave, el proveedor aparece «sin clave».
+2. **Proveedor, voz y modelo.** ElevenLabs lista las voces de su cuenta (incluidas las de la biblioteca que agregue a «My Voices»); Gemini muestra sus 30 voces prediseñadas. Ajustes: ElevenLabs → estabilidad, similitud, velocidad y semilla; Gemini → estilo de la lectura en lenguaje natural.
+3. **Generar toma:** el guion del estudio se envía al proveedor y vuelve el audio para escucharlo. Genere varias y compárelas (hasta 8; se pierden al salir). Cada toma gasta saldo (≈ 560 caracteres).
+4. **Usar esta toma → Analizar con Praat → F0 objetivo de la celda → Certificar y agregar.** Queda inactiva en «Voces» (origen ElevenLabs o Google AI Studio); actívela allí.
+
+Reglas para el estudio: el **mismo guion** y, en Gemini, el **mismo estilo** para todas las voces; ajuste la velocidad para que las duraciones de las activas difieran menos de 1 s.
+
 ## Sesiones de prueba y ajustes del estudio (D-22)
 
 - **Panel → pestaña «Estudio»** (`/admin/estudio`): código del estudio, código de prueba y meta. Se aplican al instante, sin desplegar; muestra el enlace y el QR de cada código (copiar, descargar PNG, imprimir). El Investigador solo los ve.
@@ -245,6 +256,8 @@ Comprobación (en Render, D-18): recorrer el flujo con el teclado (Tab, Espacio,
 | `Estudio__CodigoPrueba` (opcional) | D-22: código de las sesiones de prueba (demo, piloto). También se define desde el panel | `PRUEBA-ESPE` |
 | `Seguridad__LoginIntentosMaximos` · `__LoginBloqueoSegundos` · `__LoginSolicitudesPorMinuto` · `__AdminSolicitudesPorMinuto` · `__VoiceStudioSolicitudesPorMinuto` | Bloqueos y límites por IP | `5` · `60` · `10` · `30` · `120` |
 | `VoiceStudio__ApiKey` · `VoiceStudio__Url` | Voice Studio (A5) | (secreto) · `https://….trycloudflare.com` |
+| `ElevenLabs__ApiKey` · `ElevenLabs__Modelo` | D-19: generar voces con ElevenLabs desde el panel (opcional) | (secreto) · `eleven_multilingual_v2` |
+| `GoogleAI__ApiKey` · `GoogleAI__ModelosTts` | D-19: generar voces con Gemini TTS de Google AI Studio (opcional); modelos separados por coma | (secreto) · `gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts` |
 | `Pipeline__Python` · `Pipeline__Script` | Python con Parselmouth y `procesar.py` (los fija `Dockerfile.render`) | `/opt/audio-venv/bin/python` |
 | `Pipeline__ToleranciaHz` · `__IntensidadDb` · `__MaxDiferenciaDuracionS` · `__Mp3Kbps` | Criterios de certificación | `5` · `70` · `1` · `128` |
 | `Database__AplicarMigraciones` | Aplica migraciones al arrancar | `true` |
@@ -310,6 +323,9 @@ powershell -ExecutionPolicy Bypass -File tools\verificar.ps1
 
 | Síntoma | Causa y solución |
 | --- | --- |
+| «Generar voz con IA»: «rechazó la clave» (502) | La clave de Render está mal o sin permisos. ElevenLabs: la clave necesita *Text to Speech* y *Voices: read*. Gemini: genere otra en AI Studio. Cámbiela en Render y despliegue |
+| «Generar voz con IA»: «sin saldo o se superó la cuota» (429) | Se acabaron los créditos del plan o el límite por minuto del proveedor. Espere o use el otro proveedor |
+| Gemini: «respondió sin audio» o «no aceptó la solicitud» | Google cambió el nombre del modelo. Ponga el vigente en `GoogleAI__ModelosTts` (ai.google.dev → Speech generation) y despliegue |
 | Tras desplegar D-22, el log dice `column s.es_prueba does not exist` | Falta la migración: `dotnet ef migrations add SesionesDePrueba --project backend/Makoto.Api`, commit y desplegar de nuevo |
 | `dotnet ef`, `dotnet test` o `dotnet run`: «Una directiva de Control de aplicaciones bloqueó este archivo (0x800711C7)» | Windows bloquea la DLL recién compilada (Control inteligente de aplicaciones o WDAC). Seguridad de Windows → Control de aplicaciones y navegador → Control inteligente de aplicaciones → Desactivado (en Windows 11 actualizado se puede volver a activar), luego `Get-ChildItem -Recurse \| Unblock-File` y borre `bin` y `obj`. Confirme en el Visor de eventos → Microsoft → Windows → CodeIntegrity → Operational |
 | `dotnet build` o `npm` fallan con «archivo en uso» o «acceso denegado» | Si el repo está en OneDrive, la sincronización traba `bin`, `obj` o `node_modules`. Pause OneDrive o mueva el repo fuera (p. ej. `C:\dev`) |

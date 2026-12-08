@@ -15,8 +15,10 @@ const ESTADOS = { Iniciada: 'Iniciada', EnAudio: 'Escuchando', Completada: 'Comp
 // pipeline offline (tools/audio-pipeline) y el panel solo certifica (A2 y A4).
 const TARJETAS = [
   { n: 1, titulo: 'Voces del experimento', texto: 'Sube pistas ya sintetizadas, elige cuáles escucharán los participantes y en qué orden.', boton: 'Gestionar voces', ruta: '/admin/voces' },  // D-16: A2
-  { n: 2, titulo: 'Voces personalizadas', texto: 'Sube una grabación propia; se ajusta al F0 objetivo y se normaliza para usarla en el test.', boton: 'Subir voz', ruta: '/admin/voces-personalizadas', soloAdmin: true },  // D-16 fase 2: A4
-  { n: 3, titulo: 'Voz a partir de un audio', texto: 'Genera una voz nueva a partir de un audio o video de referencia (clonación con Voice Studio).', boton: 'Abrir', ruta: '/admin/voz-desde-audio', soloAdmin: true },
+  // D-19: generación con IA (ElevenLabs y Google AI Studio); la toma elegida se certifica como en A4
+  { n: 2, titulo: 'Generar voz con IA', texto: 'Genera el guion con ElevenLabs o Google AI Studio, compara tomas y certifica la elegida con Praat.', boton: 'Generar', ruta: '/admin/generar-voz', soloAdmin: true },
+  { n: 3, titulo: 'Voces personalizadas', texto: 'Sube una grabación propia; se ajusta al F0 objetivo y se normaliza para usarla en el test.', boton: 'Subir voz', ruta: '/admin/voces-personalizadas', soloAdmin: true },  // D-16 fase 2: A4
+  { n: 4, titulo: 'Voz a partir de un audio', texto: 'Genera una voz nueva a partir de un audio o video de referencia (clonación con Voice Studio).', boton: 'Abrir', ruta: '/admin/voz-desde-audio', soloAdmin: true },
 ]
 
 async function cargarTodo(token) {

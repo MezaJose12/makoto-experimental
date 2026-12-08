@@ -41,8 +41,10 @@ public static class OrigenVoz
     public const string Subida = "Subida";          // A2 · pista ya sintetizada que sube el administrador
     public const string Grabacion = "Grabacion";    // A4 · grabación propia (con PSOLA opcional)
     public const string Clonada = "Clonada";        // A5 · Voice Studio (XTTS-v2)
+    public const string ElevenLabs = "ElevenLabs";  // D-19 · generada con ElevenLabs desde el panel
+    public const string Gemini = "Gemini";          // D-19 · generada con Google AI Studio (Gemini TTS)
 
-    public static readonly IReadOnlySet<string> Todos = new HashSet<string> { Azure, Subida, Grabacion, Clonada };
+    public static readonly IReadOnlySet<string> Todos = new HashSet<string> { Azure, Subida, Grabacion, Clonada, ElevenLabs, Gemini };
 }
 
 /// <summary>

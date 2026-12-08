@@ -54,6 +54,16 @@ Todas las rutas `/api/admin/*` exigen `Authorization: Bearer <token>` (`401` sin
 | `PUT /api/admin/voces/conjunto` | Admin | `{orden, activas, confirmar}` → `200`, `409` (ya hay participantes: pide confirmar) o `422` |
 | `DELETE /api/admin/voces/{id}` | Admin | Solo voces inactivas que nadie escuchó (`204` o `409`) |
 
+## Generar voces con IA (D-19 · solo Admin, límite 120/min)
+
+| Método y ruta | Qué hace |
+| --- | --- |
+| `GET /api/admin/generacion` | Proveedores (`elevenlabs`, `gemini`) y si tienen clave en Render |
+| `GET /api/admin/generacion/{proveedor}/voces` · `/modelos` | Voces y modelos disponibles |
+| `POST /api/admin/generacion/{proveedor}/generar` | `{vozId, texto, modelo?, estilo?, estabilidad?, similitud?, velocidad?, semilla?}` → audio (`audio/mpeg` o `audio/wav`, cabecera `X-Modelo`). No guarda nada. `503` sin clave · `502` clave rechazada · `429` sin saldo · `400` solicitud rechazada |
+
+La toma elegida se certifica con `POST /api/admin/voces` (`origen` = `ElevenLabs` o `Gemini`).
+
 ## Voice Studio (D-15 · A5, solo Admin, límite 120/min)
 
 | Método | Ruta `/api/admin/voice-studio/…` | Qué hace |
