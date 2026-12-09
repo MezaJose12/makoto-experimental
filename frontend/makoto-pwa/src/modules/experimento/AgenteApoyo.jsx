@@ -30,41 +30,52 @@ const IMAGENES = Object.fromEntries(Object.entries(
   import.meta.glob('../../assets/avatar/*.webp', { eager: true, import: 'default' }),
 ).map(([ruta, url]) => [ruta.split('/').pop().replace('.webp', ''), url]))
 
-const NOMBRES = ['neutral', 'neutral-e', 'neutral-a', 'sonrisa', 'sonrisa-habla', 'parpadeo', 'empatia', 'empatia-habla', 'animo']
-// Por emoción: [boca cerrada, boca media, boca abierta]
+// Capas: una BASE por emoción (boca cerrada) y, encima, solo la zona de la BOCA o de los OJOS de otros cuadros
+// (máscara CSS). Así el resto de la cara nunca cambia y no hay parpadeo de imagen al hablar.
+const BASES = ['neutral', 'sonrisa', 'empatia']
+const BOCAS = ['neutral-e', 'neutral-a', 'sonrisa-habla', 'empatia-habla', 'animo']
+// Por emoción: base y bocas [media, abierta]
 const CUADROS = {
-  neutral: ['neutral', 'neutral-e', 'neutral-a'],
-  calida: ['sonrisa', 'sonrisa-habla', 'sonrisa-habla'],
-  empatica: ['empatia', 'empatia-habla', 'empatia-habla'],
-  animo: ['sonrisa', 'sonrisa-habla', 'animo'],
+  neutral: { base: 'neutral', bocas: ['neutral-e', 'neutral-a'] },
+  calida: { base: 'sonrisa', bocas: ['sonrisa-habla', 'sonrisa-habla'] },
+  empatica: { base: 'empatia', bocas: ['empatia-habla', 'empatia-habla'] },
+  animo: { base: 'sonrisa', bocas: ['sonrisa-habla', 'animo'] },
 }
 const cuadrosDe = (emocion) => CUADROS[emocion] ?? CUADROS.calida
+// Centro de la boca y de los ojos en cada personaje (% del cuadro; medidos con tools/avatar/recortar.py)
+const ROSTRO = {
+  chica: { '--boca-x': '51%', '--boca-y': '63%', '--ojos-x': '52%', '--ojos-y': '41%' },
+  chico: { '--boca-x': '51%', '--boca-y': '70%', '--ojos-x': '51%', '--ojos-y': '44%' },
+}
 
 function Avatar({ personaje = 'chica', emocion = 'calida', estado, mandoRef }) {
   const cajaRef = useRef(null)
-  const actualRef = useRef(null)
+  const bocaRef = useRef(null)
   const emocionRef = useRef(emocion)
 
-  const mostrar = useCallback((nombre) => {
-    const img = cajaRef.current?.querySelector(`img[data-c="${nombre}"]`)
-    if (!img || img === actualRef.current) return
-    img.classList.add('visible')
-    actualRef.current?.classList.remove('visible')
-    actualRef.current = img
+  const capa = (nombre) => cajaRef.current?.querySelector(`img[data-c="${nombre}"]`)
+
+  // Boca: 0 cerrada (solo la base) · 1 media · 2 abierta
+  const boca = useCallback((n) => {
+    const nombre = n === 0 ? null : cuadrosDe(emocionRef.current).bocas[n - 1]
+    const img = nombre ? cajaRef.current?.querySelector(`img[data-c="${nombre}"]`) : null
+    if (img === bocaRef.current) return
+    img?.classList.add('visible')
+    bocaRef.current?.classList.remove('visible')
+    bocaRef.current = img ?? null
   }, [])
 
-  // Cambio de emoción o de personaje: expresión con la boca cerrada
+  // Cambio de emoción o de personaje: la base nueva aparece con un fundido suave
   useEffect(() => {
     emocionRef.current = emocion
-    cajaRef.current?.querySelectorAll('img.visible').forEach((i) => i.classList.remove('visible'))
-    actualRef.current = null
-    mostrar(cuadrosDe(emocion)[0])
-  }, [emocion, personaje, mostrar])
+    const base = cuadrosDe(emocion).base
+    for (const b of BASES) capa(b)?.classList.toggle('visible', b === base)
+    boca(0)
+  }, [emocion, personaje, boca])
 
-  // Mando para la boca (lo usa el analizador de audio sin re-renderizar React)
   useEffect(() => {
-    if (mandoRef) mandoRef.current = { boca: (n) => mostrar(cuadrosDe(emocionRef.current)[n]) }
-  }, [mandoRef, mostrar])
+    if (mandoRef) mandoRef.current = { boca }
+  }, [mandoRef, boca])
 
   // Parpadeo cada 3–6 s mientras no habla (no con movimiento reducido ni con cara de preocupación)
   useEffect(() => {
@@ -72,20 +83,25 @@ function Avatar({ personaje = 'chica', emocion = 'calida', estado, mandoRef }) {
     let espera, vuelta
     const programar = () => {
       espera = setTimeout(() => {
-        if (emocionRef.current === 'empatica') { programar(); return }
-        mostrar('parpadeo')
-        vuelta = setTimeout(() => { mostrar(cuadrosDe(emocionRef.current)[0]); programar() }, 140)
+        if (emocionRef.current !== 'empatica') {
+          capa('parpadeo')?.classList.add('visible')
+          vuelta = setTimeout(() => capa('parpadeo')?.classList.remove('visible'), 150)
+        }
+        programar()
       }, 3000 + Math.random() * 3000)
     }
     programar()
-    return () => { clearTimeout(espera); clearTimeout(vuelta) }
-  }, [estado, mostrar])
+    return () => { clearTimeout(espera); clearTimeout(vuelta); capa('parpadeo')?.classList.remove('visible') }
+  }, [estado])
 
+  const src = (n) => IMAGENES[`${personaje}-${n}`]
   return (
-    <div ref={cajaRef} className={`avatar avatar-ilustrado avatar-${estado}`} aria-hidden="true">
-      {NOMBRES.map((n) => (
-        <img key={`${personaje}-${n}`} data-c={n} src={IMAGENES[`${personaje}-${n}`]} alt="" draggable="false" decoding="async" />
-      ))}
+    <div className={`avatar avatar-ilustrado avatar-${estado}`} aria-hidden="true">
+      <div ref={cajaRef} className="avatar-cabeza" style={ROSTRO[personaje] ?? ROSTRO.chica}>
+        {BASES.map((n) => <img key={`${personaje}-${n}`} data-c={n} className="capa-base" src={src(n)} alt="" draggable="false" />)}
+        {BOCAS.map((n) => <img key={`${personaje}-${n}`} data-c={n} className="capa-boca" src={src(n)} alt="" draggable="false" />)}
+        <img key={`${personaje}-parpadeo`} data-c="parpadeo" className="capa-ojos" src={src('parpadeo')} alt="" draggable="false" />
+      </div>
     </div>
   )
 }

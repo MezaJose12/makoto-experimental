@@ -14,6 +14,8 @@ género de la voz que habla (la n.º 1 del ranking del participante o la del gru
 | 2 | `sonrisa` · `sonrisa-habla` · `parpadeo` |
 | 3 | `empatia` · `empatia-habla` · `animo` |
 
+**Capas (desde el 09/12):** se muestra una *base* por emoción (`neutral`, `sonrisa`, `empatia`) y, encima, solo la zona de la boca de los cuadros que hablan y la de los ojos de `parpadeo`, recortadas con una máscara CSS (`index.css`, `.capa-boca` y `.capa-ojos`). El resto de la cara no cambia, así que no hay parpadeo de imagen. Los centros de boca y ojos de cada personaje están en `ROSTRO` (`AgenteApoyo.jsx`); si regenera un personaje, vuelva a medirlos. Un leve giro 3D y una respiración en CSS dan sensación de volumen.
+
 **Cómo se usan** (`AgenteApoyo.jsx`): Gemini empieza cada respuesta con `[EMOCION:calida|empatica|animo|neutral]`
 (el servidor la quita del texto y la envía aparte). La emoción elige la expresión; la amplitud del audio elige la boca
 (cerrada · media · abierta, hasta 12 cambios por segundo); cada 3–6 s parpadea si no está hablando. Con voces de Gemini,
