@@ -6,7 +6,46 @@ using Microsoft.EntityFrameworkCore;
 namespace Makoto.Api.Services.Agente;
 
 /// <summary>Voz elegida para el agente: la voz del estudio, el proveedor y por qué se eligió.</summary>
-public sealed record VozAgente(int CondicionId, string Proveedor, string VozId, string Motivo);
+public sealed record VozAgente(int CondicionId, string Proveedor, string VozId, string Motivo, string Avatar = Avatares.Chica);
+
+/// <summary>D-25 · Avatar ilustrado según el género de la voz que habla (chica o chico, mismo estilo).</summary>
+public static class Avatares
+{
+    public const string Chica = "chica";
+    public const string Chico = "chico";
+    public static string DeGenero(GeneroVocal g) => g == GeneroVocal.Masculino ? Chico : Chica;
+}
+
+/// <summary>
+/// D-25 · Emoción de cada respuesta: Gemini la marca con [EMOCION:…] al inicio; el avatar cambia de expresión
+/// y, con voces de Gemini, también el estilo de la lectura.
+/// </summary>
+public static partial class Emociones
+{
+    public const string Neutral = "neutral", Calida = "calida", Empatica = "empatica", Animo = "animo";
+    public static readonly string[] Todas = [Neutral, Calida, Empatica, Animo];
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\[\s*EMOCI[OÓ]N\s*:\s*([a-záéíóú]+)\s*\]", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Etiqueta();
+
+    /// <summary>Quita todas las etiquetas y devuelve la primera emoción válida (o «calida»).</summary>
+    public static (string Texto, string Emocion) Extraer(string texto)
+    {
+        var m = Etiqueta().Match(texto);
+        var e = m.Success ? FiltroCrisis.Normalizar(m.Groups[1].Value) : Calida;
+        if (!Todas.Contains(e)) e = Calida;
+        return (Etiqueta().Replace(texto, "").Trim(), e);
+    }
+
+    /// <summary>Estilo de lectura para Gemini TTS (ElevenLabs lee igual; la emoción la da el texto).</summary>
+    public static string Estilo(string emocion) => emocion switch
+    {
+        Empatica => "Habla con ternura y comprensión, en voz suave y a ritmo lento.",
+        Animo => "Habla con calidez y entusiasmo sereno, transmitiendo ánimo.",
+        Neutral => "Habla con calma y claridad, a ritmo pausado.",
+        _ => "Habla con calidez, calma y cercanía, a ritmo pausado.",
+    };
+}
 
 /// <summary>Respuesta de un turno: texto (subtítulo), audio (puede faltar si falló el TTS) y estado.</summary>
 public sealed record RespuestaAgente(string Texto, byte[]? Audio, string? TipoAudio, bool Crisis, bool Terminada);
@@ -44,6 +83,9 @@ public sealed class AgenteApoyo(MakotoDbContext db, AjustesAgente ajustes, IMode
         - Si la persona necesita más apoyo, recomiéndale: {contacto}.
         - No hables del estudio, de sus hipótesis ni de qué voz eligió; si pregunta, di que eso lo explica la persona que coordina.
         - No pidas nombres, teléfonos, correos ni otros datos personales.
+        - Empieza SIEMPRE con una etiqueta de emoción para tu avatar, que no se lee en voz alta:
+          [EMOCION:calida] (por defecto, cercana), [EMOCION:empatica] (tristeza, estrés o preocupación de la persona),
+          [EMOCION:animo] (logros, ganas, motivación) o [EMOCION:neutral] (datos o explicaciones).
         - Si notas cualquier señal de riesgo de suicidio, autolesión, violencia o peligro inmediato, responde con calma,
           anima a buscar ayuda ahora ({contacto}; emergencias 911) y termina tu respuesta con la marca {FiltroCrisis.MarcaModelo}.
         """;
@@ -58,7 +100,7 @@ public sealed class AgenteApoyo(MakotoDbContext db, AjustesAgente ajustes, IMode
         var configuradas = proveedores.Where(p => p.Configurado).Select(p => p.Id).ToList();
         var mapeadas = await db.Condiciones.AsNoTracking()
             .Where(c => c.AgenteVozId != null && c.AgenteProveedor != null && configuradas.Contains(c.AgenteProveedor))
-            .Select(c => new { c.Id, c.AgenteProveedor, c.AgenteVozId, c.AgenteEnGrupo })
+            .Select(c => new { c.Id, c.AgenteProveedor, c.AgenteVozId, c.AgenteEnGrupo, c.Genero })
             .ToListAsync(ct);
         if (mapeadas.Count == 0) return null;
 
@@ -66,23 +108,25 @@ public sealed class AgenteApoyo(MakotoDbContext db, AjustesAgente ajustes, IMode
         var primera = sesion.RankingCondiciones is { Length: > 0 } r ? r[0] : (int?)null;
         var delRanking = mapeadas.FirstOrDefault(m => m.Id == primera);
         if (delRanking is not null)
-            return new VozAgente(delRanking.Id, delRanking.AgenteProveedor!, delRanking.AgenteVozId!, "ranking");
+            return new VozAgente(delRanking.Id, delRanking.AgenteProveedor!, delRanking.AgenteVozId!, "ranking", Avatares.DeGenero(delRanking.Genero));
 
         var grupo = mapeadas.Where(m => m.AgenteEnGrupo).ToList();
         if (grupo.Count == 0) grupo = mapeadas;
-        var azar = grupo[Random.Shared.Next(grupo.Count)];
-        return new VozAgente(azar.Id, azar.AgenteProveedor!, azar.AgenteVozId!, "aleatoria");
+        // Azar fijo por sesión: la oferta y la conversación muestran el mismo avatar y la misma voz
+        var azar = grupo.OrderBy(m => m.Id).ElementAt((int)((uint)sesion.Id.GetHashCode() % (uint)grupo.Count));
+        return new VozAgente(azar.Id, azar.AgenteProveedor!, azar.AgenteVozId!, "aleatoria", Avatares.DeGenero(azar.Genero));
     }
 
     /// <summary>Sintetiza el texto con la voz del agente. Si falla, devuelve null y la PWA muestra solo el subtítulo.</summary>
-    public async Task<(byte[]? Audio, string? Tipo)> SintetizarAsync(string proveedorId, string vozId, string texto, CancellationToken ct)
+    public async Task<(byte[]? Audio, string? Tipo)> SintetizarAsync(string proveedorId, string vozId, string texto, CancellationToken ct,
+                                                                     string emocion = Emociones.Calida)
     {
         var p = proveedores.FirstOrDefault(x => x.Id == proveedorId);
         if (p is null || !p.Configurado) return (null, null);
         try
         {
             var audio = await p.GenerarAsync(new SolicitudVozIA(vozId, texto, null,
-                p.Id == "gemini" ? "Habla con calidez, calma y cercanía, a ritmo pausado." : null,
+                p.Id == "gemini" ? Emociones.Estilo(emocion) : null,
                 null, null, null, null), ct);
             return (audio.Datos, audio.TipoContenido);
         }
@@ -94,23 +138,25 @@ public sealed class AgenteApoyo(MakotoDbContext db, AjustesAgente ajustes, IMode
     }
 
     /// <summary>Un turno: filtra, pregunta a Gemini (con el historial guardado) y prepara el texto de respuesta.</summary>
-    public Task<(string Texto, bool Crisis, bool RiesgoEntrada)> ResponderAsync(ConversacionAgente c, string mensaje, CancellationToken ct) =>
+    public Task<(string Texto, bool Crisis, bool RiesgoEntrada, string Emocion)> ResponderAsync(ConversacionAgente c, string mensaje, CancellationToken ct) =>
         ResponderAsync(c.Mensajes.OrderBy(m => m.CreadoUtc).ThenBy(m => m.Id)
             .Select(m => new TurnoConversacion(m.Rol == RolMensaje.Participante, m.Texto)).ToList(), mensaje, ct);
 
     /// <summary>D-25 · Mismo turno con el historial en memoria (lo usa el ensayo del panel, que no guarda nada).</summary>
-    public async Task<(string Texto, bool Crisis, bool RiesgoEntrada)> ResponderAsync(IReadOnlyList<TurnoConversacion> anteriores, string mensaje, CancellationToken ct)
+    public async Task<(string Texto, bool Crisis, bool RiesgoEntrada, string Emocion)> ResponderAsync(IReadOnlyList<TurnoConversacion> anteriores, string mensaje, CancellationToken ct)
     {
         if (FiltroCrisis.HayRiesgo(mensaje))
-            return (FiltroCrisis.MensajeCrisis(ajustes.ContactoAyuda), true, true);
+            return (FiltroCrisis.MensajeCrisis(ajustes.ContactoAyuda), true, true, Emociones.Empatica);
 
         var historial = anteriores.Append(new TurnoConversacion(true, mensaje)).ToList();
         var texto = await modelo.ResponderAsync(InstruccionSistema(ajustes.Nombre, ajustes.ContactoAyuda), historial, ct);
         var crisis = texto.Contains(FiltroCrisis.MarcaModelo, StringComparison.OrdinalIgnoreCase);
+        (texto, var emocion) = Emociones.Extraer(texto);
+        if (crisis) emocion = Emociones.Empatica;
         texto = Limpiar(texto.Replace(FiltroCrisis.MarcaModelo, "", StringComparison.OrdinalIgnoreCase));
         if (crisis)
             texto = $"{texto} {FiltroCrisis.MensajeCrisis(ajustes.ContactoAyuda)}".Trim();
-        return (texto, crisis, false);
+        return (texto, crisis, false, emocion);
     }
 
     /// <summary>Quita restos de markdown que el TTS leería en voz alta (asteriscos, almohadillas, viñetas).</summary>

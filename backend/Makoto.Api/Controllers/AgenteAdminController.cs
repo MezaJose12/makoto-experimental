@@ -108,10 +108,10 @@ public class AgenteAdminController(MakotoDbContext db, AjustesAgente ajustes, IE
         var configuradas = proveedores.Where(p => p.Configurado).Select(p => p.Id).ToList();
         var voces = await db.Condiciones.AsNoTracking()
             .Where(c => c.AgenteVozId != null && c.AgenteProveedor != null)
-            .Select(c => new { c.Id, c.AgenteProveedor, c.AgenteVozId }).ToListAsync(ct);
+            .Select(c => new { c.Id, c.AgenteProveedor, c.AgenteVozId, c.Genero }).ToListAsync(ct);
         var voz = voces.FirstOrDefault(v => v.Id == r.CondicionId) ?? voces.FirstOrDefault(v => configuradas.Contains(v.AgenteProveedor!));
 
-        string texto; bool crisis = false;
+        string texto; bool crisis = false; var emocion = Emociones.Calida;
         if (string.IsNullOrWhiteSpace(r.Mensaje))
             texto = AgenteApoyo.Saludo;
         else
@@ -120,7 +120,7 @@ public class AgenteAdminController(MakotoDbContext db, AjustesAgente ajustes, IE
                 return Problem(title: "Falta GoogleAI__ApiKey", detail: "Agréguela en Render → Environment para que el agente responda.",
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             var historial = (r.Historial ?? []).Select(t => new TurnoConversacion(t.Rol == RolMensaje.Participante, t.Texto)).ToList();
-            try { (texto, crisis, _) = await agente.ResponderAsync(historial, r.Mensaje.Trim(), ct); }
+            try { (texto, crisis, _, emocion) = await agente.ResponderAsync(historial, r.Mensaje.Trim(), ct); }
             catch (ProveedorVozException e)
             {
                 log.LogWarning("Ensayo del agente: Gemini falló: {Error}", e.Message);
@@ -133,9 +133,9 @@ public class AgenteAdminController(MakotoDbContext db, AjustesAgente ajustes, IE
             texto += " Hemos llegado al final de nuestra conversación. Gracias por compartir conmigo; cuídate mucho.";
 
         byte[]? audio = null; string? tipo = null;
-        if (voz is not null) (audio, tipo) = await agente.SintetizarAsync(voz.AgenteProveedor!, voz.AgenteVozId!, texto, ct);
+        if (voz is not null) (audio, tipo) = await agente.SintetizarAsync(voz.AgenteProveedor!, voz.AgenteVozId!, texto, ct, emocion);
         return Ok(new TurnoAgenteResponse(texto, audio is null ? null : Convert.ToBase64String(audio), tipo, crisis, fin,
-            Math.Max(0, ajustes.MaxTurnos - usados)));
+            Math.Max(0, ajustes.MaxTurnos - usados), null, emocion, voz is null ? Avatares.Chica : Avatares.DeGenero(voz.Genero)));
     }
 
     /// <summary>Transcribe un mensaje hablado del ensayo (ElevenLabs Scribe). El audio no se guarda.</summary>

@@ -62,6 +62,18 @@ public class AgenteTests
         Assert.Equal("low", GeminiConversacion.Cuerpo("m", "s", [], 1024, "low")["generation_config"]!["thinking_level"]!.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData("[EMOCION:empatica] Entiendo cómo te sientes.", "empatica", "Entiendo cómo te sientes.")]
+    [InlineData("[Emoción: ánimo] ¡Vas muy bien!", "animo", "¡Vas muy bien!")]
+    [InlineData("Sin etiqueta.", "calida", "Sin etiqueta.")]
+    [InlineData("[EMOCION:furiosa] Hola.", "calida", "Hola.")]
+    public void Emociones_ExtraeLaEtiquetaYLaQuitaDelTexto(string entrada, string emocion, string texto)
+    {
+        var r = Emociones.Extraer(entrada);
+        Assert.Equal(emocion, r.Emocion);
+        Assert.Equal(texto, r.Texto);
+    }
+
     [Fact]
     public void Limpiar_QuitaMarkdownQueSeLeeriaEnVozAlta() =>
         Assert.Equal("Respira despacio. Haz una pausa.", AgenteApoyo.Limpiar("**Respira** despacio.\n- Haz una _pausa_."));

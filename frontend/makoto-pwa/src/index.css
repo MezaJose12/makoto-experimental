@@ -493,3 +493,16 @@ button.grabando:hover:not(:disabled) { background: var(--error); color: var(--su
 .agente-diagnostico.listo { border-color: var(--acento); background: var(--acento-suave); }
 .agente-diagnostico ul { margin: 6px 0 0; padding-left: 20px; }
 .agente-diagnostico .nota { margin: 6px 0 0; }
+
+/* D-25: avatar ilustrado (cuadros superpuestos; solo el visible tiene opacidad) */
+.avatar.avatar-ilustrado { position: relative; width: 112px; height: 112px; border-radius: 28px; overflow: hidden;
+  background: #e9e4f5; box-shadow: 0 0 0 3px var(--superficie), 0 0 0 5px var(--borde); transition: box-shadow .25s; }
+.avatar-ilustrado img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.04);
+  opacity: 0; transition: opacity 60ms linear; user-select: none; pointer-events: none; }
+.avatar-ilustrado img.visible { opacity: 1; }
+.avatar-ilustrado.avatar-hablando { box-shadow: 0 0 0 3px var(--superficie), 0 0 0 6px var(--acento); }
+.avatar-ilustrado.avatar-escuchando { box-shadow: 0 0 0 3px var(--superficie), 0 0 0 6px var(--error); }
+.avatar-ilustrado.avatar-pensando { animation: avatar-pensando 1.6s ease-in-out infinite; }
+@keyframes avatar-pensando { 50% { box-shadow: 0 0 0 3px var(--superficie), 0 0 0 6px var(--acento-suave); } }
+@media (min-width: 560px) { .avatar.avatar-ilustrado { width: 148px; height: 148px; border-radius: 36px; } }
+@media (prefers-reduced-motion: reduce) { .avatar-ilustrado img { transition: none; } .avatar-ilustrado.avatar-pensando { animation: none; } }

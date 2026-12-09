@@ -39,9 +39,10 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
     private Task<ConversacionAgente?> ConversacionAsync(Guid id, CancellationToken ct) =>
         db.Conversaciones.Include(c => c.Mensajes).SingleOrDefaultAsync(c => c.SesionId == id, ct);
 
-    private TurnoAgenteResponse Turno(string texto, (byte[]? Audio, string? Tipo) voz, ConversacionAgente c, string? transcripcion = null) =>
+    private TurnoAgenteResponse Turno(string texto, (byte[]? Audio, string? Tipo, string Avatar) voz, ConversacionAgente c,
+                                      string emocion, string? transcripcion = null) =>
         new(texto, voz.Audio is null ? null : Convert.ToBase64String(voz.Audio), voz.Tipo, c.Crisis, c.FinUtc is not null,
-            Math.Max(0, ajustes.MaxTurnos - c.Turnos), transcripcion);
+            Math.Max(0, ajustes.MaxTurnos - c.Turnos), transcripcion, emocion, voz.Avatar);
 
     /// <summary>¿Se ofrece el agente a esta sesión?</summary>
     [HttpGet]
@@ -51,12 +52,13 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
         var (sesion, motivo) = await SesionHabilitadaAsync(id, ct);
         if (sesion is null) return NotFound();
         var c = await db.Conversaciones.AsNoTracking().SingleOrDefaultAsync(x => x.SesionId == id, ct);
-        if (motivo is null && await agente.ElegirVozAsync(sesion, ct) is null) motivo = "sin-voz";
+        var voz = motivo is null ? await agente.ElegirVozAsync(sesion, ct) : null;
+        if (motivo is null && voz is null) motivo = "sin-voz";
         if (motivo is null && c?.FinUtc is not null) motivo = "terminada";
         // D-25: el motivo solo se muestra en sesiones de prueba (diagnóstico para el investigador)
         return Ok(new AgenteEstadoResponse(motivo is null, ajustes.Nombre, c is not null,
             c?.FinUtc is not null, ajustes.MaxTurnos, c?.Turnos ?? 0, ajustes.ContactoAyuda,
-            sesion.EsPrueba ? motivo : null, sesion.EsPrueba));
+            sesion.EsPrueba ? motivo : null, sesion.EsPrueba, voz?.Avatar));
     }
 
     /// <summary>Empieza (o retoma) la conversación: elige la voz y devuelve el saludo hablado.</summary>
@@ -91,7 +93,7 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
         }
         // Retomar: se repite el último mensaje del agente
         var ultimo = c.Mensajes.Where(m => m.Rol == RolMensaje.Agente).OrderBy(m => m.Id).LastOrDefault()?.Texto ?? AgenteApoyo.Saludo;
-        return Ok(Turno(ultimo, await VozAsync(c, ultimo, ct), c));
+        return Ok(Turno(ultimo, await VozAsync(c, ultimo, Emociones.Calida, ct), c, Emociones.Calida));
     }
 
     /// <summary>Mensaje escrito.</summary>
@@ -155,10 +157,10 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
             return Problem(title: "Conversación no iniciada", detail: "Pulse «Conversar» primero.", statusCode: StatusCodes.Status409Conflict);
         if (c.FinUtc is not null || c.Turnos >= ajustes.MaxTurnos) return Terminada();
 
-        string texto; bool crisis; bool riesgo;
+        string texto; bool crisis; bool riesgo; string emocion;
         try
         {
-            (texto, crisis, riesgo) = await agente.ResponderAsync(c, mensaje, ct);
+            (texto, crisis, riesgo, emocion) = await agente.ResponderAsync(c, mensaje, ct);
         }
         catch (ProveedorVozException e)
         {
@@ -180,15 +182,18 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
         if (crisis || c.Turnos >= ajustes.MaxTurnos) c.FinUtc = ahora;
         await db.SaveChangesAsync(ct);
 
-        return Ok(Turno(texto, await VozAsync(c, texto, ct), c, transcripcion));
+        return Ok(Turno(texto, await VozAsync(c, texto, emocion, ct), c, emocion, transcripcion));
     }
 
-    private async Task<(byte[]?, string?)> VozAsync(ConversacionAgente c, string texto, CancellationToken ct)
+    private async Task<(byte[]?, string?, string)> VozAsync(ConversacionAgente c, string texto, string emocion, CancellationToken ct)
     {
         var voz = c.CondicionVocalId is { } cid
-            ? await db.Condiciones.AsNoTracking().Where(x => x.Id == cid).Select(x => x.AgenteVozId).SingleOrDefaultAsync(ct)
+            ? await db.Condiciones.AsNoTracking().Where(x => x.Id == cid).Select(x => new { x.AgenteVozId, x.Genero }).SingleOrDefaultAsync(ct)
             : null;
-        return voz is null ? (null, null) : await agente.SintetizarAsync(c.Proveedor, voz, texto, ct);
+        var avatar = voz is null ? Avatares.Chica : Avatares.DeGenero(voz.Genero);
+        if (voz?.AgenteVozId is null) return (null, null, avatar);
+        var (audio, tipo) = await agente.SintetizarAsync(c.Proveedor, voz.AgenteVozId, texto, ct, emocion);
+        return (audio, tipo, avatar);
     }
 
     private ObjectResult NoDisponible(string motivo) => Problem(title: "Asistente no disponible",

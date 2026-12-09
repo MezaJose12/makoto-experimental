@@ -72,7 +72,7 @@ Participante (sin login, límite 12/min por sesión). Solo para sesiones `Comple
 | --- | --- |
 | `GET /api/sesiones/{id}/agente` | `{disponible, nombre, iniciada, terminada, maxTurnos, turnosUsados, contactoAyuda}` |
 | `POST /api/sesiones/{id}/agente/iniciar` | `{aceptaAviso: true}` → saludo. Elige la voz (ranking n.º 1 o aleatoria). Retomar repite el último mensaje |
-| `POST /api/sesiones/{id}/agente/mensaje` | `{texto}` (1–500) → `{texto, audioBase64, tipoAudio, crisis, terminada, turnosRestantes}`. `409` si terminó · `502`/`504` si Gemini falla |
+| `POST /api/sesiones/{id}/agente/mensaje` | `{texto}` (1–500) → `{texto, audioBase64, tipoAudio, crisis, terminada, turnosRestantes, emocion, avatar}` (`emocion`: calida · empatica · animo · neutral; `avatar`: chica · chico). `409` si terminó · `502`/`504` si Gemini falla |
 | `POST /api/sesiones/{id}/agente/voz` | multipart `audio` (≤ 5 MB) → igual que `mensaje` más `transcripcion`. `422` si no se escuchó nada |
 | `POST /api/sesiones/{id}/agente/terminar` | `204` |
 

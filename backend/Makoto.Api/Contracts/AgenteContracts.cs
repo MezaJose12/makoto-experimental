@@ -7,7 +7,7 @@ namespace Makoto.Api.Contracts;
 /// <summary>Si la PWA debe ofrecer el agente en la pantalla de «Gracias».</summary>
 public sealed record AgenteEstadoResponse(bool Disponible, string Nombre, bool Iniciada, bool Terminada,
                                           int MaxTurnos, int TurnosUsados, string ContactoAyuda,
-                                          string? Motivo = null, bool EsPrueba = false);   // Motivo: por qué no se ofrece (solo en sesiones de prueba)
+                                          string? Motivo = null, bool EsPrueba = false, string? Avatar = null);   // Motivo: por qué no se ofrece (solo en sesiones de prueba)
 
 /// <summary>El participante acepta el aviso (programa, no profesional; se guarda el texto de forma anónima).</summary>
 public sealed record IniciarAgenteRequest(bool AceptaAviso);
@@ -16,7 +16,8 @@ public sealed record MensajeAgenteRequest([Required, StringLength(500, MinimumLe
 
 /// <summary>Un turno del agente. AudioBase64 es null si la voz no se pudo generar (la PWA muestra solo el texto).</summary>
 public sealed record TurnoAgenteResponse(string Texto, string? AudioBase64, string? TipoAudio, bool Crisis, bool Terminada,
-                                         int TurnosRestantes, string? Transcripcion = null);
+                                         int TurnosRestantes, string? Transcripcion = null,
+                                         string Emocion = "calida", string Avatar = "chica");   // D-25: expresión y personaje del avatar
 
 // ── Panel ──
 

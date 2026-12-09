@@ -22,28 +22,70 @@ const tipoGrabacion = () => {
 
 const reducirMovimiento = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-// ── Avatar: figura neutra (sin género ni rostro humano realista); la boca sigue la amplitud del audio ──
-function Avatar({ estado, bocaRef }) {
+// ── D-25 · Avatar ilustrado (personaje original, estilo animación 3D) ──
+// Dos personajes del mismo estilo: «chica» o «chico» según el género de la voz que habla, para que cara y voz
+// coincidan. 9 cuadros por personaje (tools/avatar): la emoción que marca Gemini elige la expresión y la
+// amplitud del audio elige la boca (cerrada · media · abierta). Parpadea de vez en cuando cuando no habla.
+const IMAGENES = Object.fromEntries(Object.entries(
+  import.meta.glob('../../assets/avatar/*.webp', { eager: true, import: 'default' }),
+).map(([ruta, url]) => [ruta.split('/').pop().replace('.webp', ''), url]))
+
+const NOMBRES = ['neutral', 'neutral-e', 'neutral-a', 'sonrisa', 'sonrisa-habla', 'parpadeo', 'empatia', 'empatia-habla', 'animo']
+// Por emoción: [boca cerrada, boca media, boca abierta]
+const CUADROS = {
+  neutral: ['neutral', 'neutral-e', 'neutral-a'],
+  calida: ['sonrisa', 'sonrisa-habla', 'sonrisa-habla'],
+  empatica: ['empatia', 'empatia-habla', 'empatia-habla'],
+  animo: ['sonrisa', 'sonrisa-habla', 'animo'],
+}
+const cuadrosDe = (emocion) => CUADROS[emocion] ?? CUADROS.calida
+
+function Avatar({ personaje = 'chica', emocion = 'calida', estado, mandoRef }) {
+  const cajaRef = useRef(null)
+  const actualRef = useRef(null)
+  const emocionRef = useRef(emocion)
+
+  const mostrar = useCallback((nombre) => {
+    const img = cajaRef.current?.querySelector(`img[data-c="${nombre}"]`)
+    if (!img || img === actualRef.current) return
+    img.classList.add('visible')
+    actualRef.current?.classList.remove('visible')
+    actualRef.current = img
+  }, [])
+
+  // Cambio de emoción o de personaje: expresión con la boca cerrada
+  useEffect(() => {
+    emocionRef.current = emocion
+    cajaRef.current?.querySelectorAll('img.visible').forEach((i) => i.classList.remove('visible'))
+    actualRef.current = null
+    mostrar(cuadrosDe(emocion)[0])
+  }, [emocion, personaje, mostrar])
+
+  // Mando para la boca (lo usa el analizador de audio sin re-renderizar React)
+  useEffect(() => {
+    if (mandoRef) mandoRef.current = { boca: (n) => mostrar(cuadrosDe(emocionRef.current)[n]) }
+  }, [mandoRef, mostrar])
+
+  // Parpadeo cada 3–6 s mientras no habla (no con movimiento reducido ni con cara de preocupación)
+  useEffect(() => {
+    if (estado === 'hablando' || reducirMovimiento()) return
+    let espera, vuelta
+    const programar = () => {
+      espera = setTimeout(() => {
+        if (emocionRef.current === 'empatica') { programar(); return }
+        mostrar('parpadeo')
+        vuelta = setTimeout(() => { mostrar(cuadrosDe(emocionRef.current)[0]); programar() }, 140)
+      }, 3000 + Math.random() * 3000)
+    }
+    programar()
+    return () => { clearTimeout(espera); clearTimeout(vuelta) }
+  }, [estado, mostrar])
+
   return (
-    <div className={`avatar avatar-${estado}`} aria-hidden="true">
-      <svg viewBox="0 0 120 120" width="120" height="120">
-        <defs>
-          <radialGradient id="avatar-brillo" cx="35%" cy="30%" r="75%">
-            <stop offset="0%" stopColor="var(--avatar-claro)" />
-            <stop offset="100%" stopColor="var(--avatar)" />
-          </radialGradient>
-        </defs>
-        <g className="avatar-cuerpo">
-          <path d="M60 10c27 0 46 19 46 47 0 29-19 53-46 53S14 86 14 57C14 29 33 10 60 10z" fill="url(#avatar-brillo)" />
-          <g className="avatar-ojos" fill="var(--avatar-rasgos)">
-            <ellipse cx="44" cy="55" rx="5" ry="6.5" />
-            <ellipse cx="76" cy="55" rx="5" ry="6.5" />
-          </g>
-          <ellipse cx="34" cy="70" rx="7" ry="4" fill="var(--avatar-mejillas)" />
-          <ellipse cx="86" cy="70" rx="7" ry="4" fill="var(--avatar-mejillas)" />
-          <ellipse ref={bocaRef} cx="60" cy="76" rx="10" ry="2.5" fill="var(--avatar-rasgos)" />
-        </g>
-      </svg>
+    <div ref={cajaRef} className={`avatar avatar-ilustrado avatar-${estado}`} aria-hidden="true">
+      {NOMBRES.map((n) => (
+        <img key={`${personaje}-${n}`} data-c={n} src={IMAGENES[`${personaje}-${n}`]} alt="" draggable="false" decoding="async" />
+      ))}
     </div>
   )
 }
@@ -70,11 +112,13 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
   const [restantes, setRestantes] = useState(null)
   const [conVoz, setConVoz] = useState(true)
   const [segundos, setSegundos] = useState(0)
+  const [emocion, setEmocion] = useState('calida')   // D-25: expresión del avatar
+  const [personaje, setPersonaje] = useState(null)  // D-25: «chica» o «chico» según la voz
 
   const audioRef = useRef(null)
   const ctxRef = useRef(null)
   const analizadorRef = useRef(null)
-  const bocaRef = useRef(null)
+  const mandoRef = useRef(null)                     // D-25: boca del avatar ilustrado
   const urlRef = useRef(null)
   const grabadorRef = useRef(null)
   const flujoRef = useRef(null)
@@ -117,13 +161,14 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
     } catch { /* sin Web Audio: la boca se anima con un vaivén simple */ }
   }
 
-  // Boca: amplitud RMS del audio en cada cuadro (se escribe directo en el SVG, sin re-renderizar React)
+  // Boca: amplitud RMS del audio → cuadro de boca cerrada, media o abierta (sin re-renderizar React)
   const animarBoca = useCallback(() => {
-    const boca = bocaRef.current
+    const boca = mandoRef.current
     const analizador = analizadorRef.current
     const datos = analizador ? new Uint8Array(analizador.fftSize) : null
     const quieta = reducirMovimiento()
     let cuadro
+    let ultimo = 0
     const paso = (t) => {
       let nivel
       if (datos) {
@@ -133,10 +178,9 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
         nivel = Math.min(1, Math.sqrt(suma / datos.length) * 4)
       } else nivel = 0.35 + 0.3 * Math.sin(t / 90)
       if (quieta) nivel = nivel > 0.08 ? 0.5 : 0
-      boca?.setAttribute('ry', (2.5 + nivel * 9).toFixed(1))
-      boca?.setAttribute('rx', (10 - nivel * 2).toFixed(1))
+      if (t - ultimo > 80) { boca?.boca(nivel < 0.12 ? 0 : nivel < 0.45 ? 1 : 2); ultimo = t }   // ~12 cambios/s, como un dibujo animado
       if (!audioRef.current?.paused) cuadro = requestAnimationFrame(paso)
-      else { boca?.setAttribute('ry', '2.5'); boca?.setAttribute('rx', '10') }
+      else boca?.boca(0)
     }
     cuadro = requestAnimationFrame(paso)
     return () => cancelAnimationFrame(cuadro)
@@ -163,6 +207,9 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
     setCrisis((c) => c || turno.crisis)
     setTerminada(turno.terminada)
     setRestantes(turno.turnosRestantes)
+    // D-25: expresión y personaje que manda el servidor
+    setEmocion(turno.emocion ?? 'calida')
+    if (turno.avatar) setPersonaje(turno.avatar)
     hablar(turno)
   }
 
@@ -257,7 +304,7 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
     <section className="tarjeta agente-oferta" aria-labelledby="agente-titulo">
       {ensayo && <p className="aviso-prueba">Ensayo del panel: no se guarda nada (sí gasta créditos de Gemini y ElevenLabs)</p>}
       <div className="agente-cabeza">
-        <Avatar estado="quieto" bocaRef={bocaRef} />
+        <Avatar estado="quieto" personaje={personaje ?? info?.avatar ?? 'chica'} emocion="calida" mandoRef={mandoRef} />
         <div>
           <h2 id="agente-titulo">¿Quieres conversar un momento con {nombre}?</h2>
           <p className="nota">Es opcional y no forma parte del estudio. Puedes escribir o hablar; {nombre} te responde con voz y texto.</p>
@@ -288,7 +335,7 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
     <section className="tarjeta agente" aria-labelledby="agente-titulo">
       {ensayo && <p className="aviso-prueba">Ensayo del panel: no se guarda nada (sí gasta créditos de Gemini y ElevenLabs)</p>}
       <div className="agente-cabeza">
-        <Avatar estado={estado} bocaRef={bocaRef} />
+        <Avatar estado={estado} personaje={personaje ?? info?.avatar ?? 'chica'} emocion={emocion} mandoRef={mandoRef} />
         <div>
           <h2 id="agente-titulo">{nombre}</h2>
           <p className="nota" role="status" aria-live="polite">{textoEstado || (terminada ? 'Conversación terminada' : 'Escribe o pulsa el micrófono para hablar')}</p>
