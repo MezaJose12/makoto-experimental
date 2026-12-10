@@ -531,3 +531,13 @@ button.grabando:hover:not(:disabled) { background: var(--error); color: var(--su
   .avatar-cabeza img { transition: none !important; }
   .avatar-ilustrado.avatar-pensando { animation: none; }
 }
+
+/* D-26: calibración del tono y cuestionario del agente */
+.calibracion { margin: 14px 0 6px; padding: 14px 16px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie-2); }
+.calibracion > p { margin: 0 0 8px; }
+.calibracion .fila { margin: 8px 0; align-items: center; }
+.calibracion fieldset.item { margin-top: 12px; }
+.evaluacion-agente { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--borde); }
+.evaluacion-agente h3 { margin: 0 0 4px; font-size: 1.1rem; }
+.evaluacion-agente .fila { justify-content: space-between; align-items: center; }
+.estilo-voz { display: block; margin-top: 4px; font-size: .8rem; }

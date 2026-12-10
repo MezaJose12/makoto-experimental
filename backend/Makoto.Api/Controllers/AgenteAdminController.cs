@@ -1,5 +1,6 @@
 using Makoto.Api.Contracts;
 using Makoto.Api.Data;
+using Makoto.Api.Models;
 using Makoto.Api.Security;
 using Makoto.Api.Services.Agente;
 using Makoto.Api.Services.VocesIA;
@@ -83,7 +84,8 @@ public class AgenteAdminController(MakotoDbContext db, AjustesAgente ajustes, IE
     public async Task<IReadOnlyList<ConversacionResumen>> Conversaciones(CancellationToken ct) =>
         await db.Conversaciones.AsNoTracking().OrderByDescending(c => c.InicioUtc).Take(200)
             .Select(c => new ConversacionResumen(c.Id, c.Sesion.CodigoParticipante, c.Sesion.EsPrueba,
-                c.CondicionVocal != null ? c.CondicionVocal.Codigo : null, c.MotivoVoz, c.InicioUtc, c.FinUtc, c.Turnos, c.Crisis))
+                c.CondicionVocal != null ? c.CondicionVocal.Codigo : null, c.MotivoVoz, c.InicioUtc, c.FinUtc, c.Turnos, c.Crisis,
+                c.CondicionAdaptacion, c.TonoInicial, c.Autorreporte, c.PetsTotal))
             .ToListAsync(ct);
 
     [HttpGet("conversaciones/{id:int}")]
@@ -92,7 +94,7 @@ public class AgenteAdminController(MakotoDbContext db, AjustesAgente ajustes, IE
     {
         if (!await db.Conversaciones.AnyAsync(c => c.Id == id, ct)) return NotFound();
         return Ok(await db.MensajesAgente.AsNoTracking().Where(m => m.ConversacionId == id).OrderBy(m => m.CreadoUtc).ThenBy(m => m.Id)
-            .Select(m => new MensajeAgenteResponse(m.Rol, m.Texto, m.Entrada, m.Riesgo, m.CreadoUtc)).ToListAsync(ct));
+            .Select(m => new MensajeAgenteResponse(m.Rol, m.Texto, m.Entrada, m.Riesgo, m.CreadoUtc, m.Tono, m.EstiloVoz)).ToListAsync(ct));
     }
 
     // ── D-25 · Ensayo provisional: el Admin conversa con el agente tal como lo verá el participante ──
@@ -132,10 +134,12 @@ public class AgenteAdminController(MakotoDbContext db, AjustesAgente ajustes, IE
         if (fin && !crisis)
             texto += " Hemos llegado al final de nuestra conversación. Gracias por compartir conmigo; cuídate mucho.";
 
+        // D-26: el ensayo elige la condición (por defecto «adaptada») y manda el tono medido en el navegador
+        var estilo = VozAdaptativa.Estilo(r.Condicion ?? VozAdaptativa.Adaptada, VozAdaptativa.Normalizar(r.Tono), r.Autorreporte ?? "");
         byte[]? audio = null; string? tipo = null;
-        if (voz is not null) (audio, tipo) = await agente.SintetizarAsync(voz.AgenteProveedor!, voz.AgenteVozId!, texto, ct, emocion);
+        if (voz is not null) (audio, tipo) = await agente.SintetizarAsync(voz.AgenteProveedor!, voz.AgenteVozId!, texto, ct, estilo);
         return Ok(new TurnoAgenteResponse(texto, audio is null ? null : Convert.ToBase64String(audio), tipo, crisis, fin,
-            Math.Max(0, ajustes.MaxTurnos - usados), null, emocion, voz is null ? Avatares.Chica : Avatares.DeGenero(voz.Genero)));
+            Math.Max(0, ajustes.MaxTurnos - usados), null, emocion, voz is null ? Avatares.Chica : Avatares.DeGenero(voz.Genero), estilo));
     }
 
     /// <summary>Transcribe un mensaje hablado del ensayo (ElevenLabs Scribe). El audio no se guarda.</summary>
@@ -157,5 +161,66 @@ public class AgenteAdminController(MakotoDbContext db, AjustesAgente ajustes, IE
         {
             return Problem(title: "No se pudo transcribir", detail: e.Message, statusCode: e.Estado);
         }
+    }
+
+    /// <summary>
+    /// D-26 · CSV del experimento de voz adaptativa: una fila por conversación, sin texto de los mensajes.
+    /// Lo pueden bajar Admin e Investigador (no contiene lo que escribió el participante).
+    /// </summary>
+    [HttpGet("exportar.csv")]
+    [Produces("text/csv")]
+    public async Task<IActionResult> Exportar([FromQuery] bool prueba = false, CancellationToken ct = default)
+    {
+        var filas = await db.Conversaciones.AsNoTracking()
+            .Where(c => c.Sesion.EsPrueba == prueba)
+            .OrderBy(c => c.InicioUtc)
+            .Select(c => new
+            {
+                c.Id, c.Sesion.CodigoParticipante, Voz = c.CondicionVocal != null ? c.CondicionVocal.Codigo : "",
+                Genero = c.CondicionVocal != null ? (GeneroVocal?)c.CondicionVocal.Genero : null, c.MotivoVoz, c.Proveedor,
+                c.CondicionAdaptacion, c.TonoInicial, c.Autorreporte, c.Turnos, c.Crisis, c.InicioUtc, c.FinUtc, c.Evaluacion, c.PetsTotal,
+                MensajesVoz = c.Mensajes.Count(m => m.Entrada == "voz"),
+                Animado = c.Mensajes.Count(m => m.Tono == VozAdaptativa.Animado),
+                Bajo = c.Mensajes.Count(m => m.Tono == VozAdaptativa.Bajo),
+                Alegre = c.Mensajes.Count(m => m.EstiloVoz == VozAdaptativa.Alegre),
+                Gentil = c.Mensajes.Count(m => m.EstiloVoz == VozAdaptativa.Gentil),
+            })
+            .ToListAsync(ct);
+
+        var items = VozAdaptativa.ItemsEr.Concat(VozAdaptativa.ItemsUt).Append(VozAdaptativa.Chequeo).ToArray();
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(string.Join(',', new[] { "conversacion", "participante", "voz", "genero_voz", "motivo_voz", "proveedor",
+            "condicion_adaptacion", "tono_inicial", "autorreporte", "turnos", "mensajes_voz", "tonos_animado", "tonos_bajo",
+            "estilos_alegre", "estilos_gentil", "crisis", "duracion_seg" }.Concat(items.Select(i => i.ToLowerInvariant()))
+            .Concat(["pets_er", "pets_ut", "pets_total"])));
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        foreach (var f in filas)
+        {
+            var r = string.IsNullOrEmpty(f.Evaluacion) ? new Dictionary<string, int>()
+                : System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, int>>(f.Evaluacion) ?? [];
+            string Prom(string[] its) => its.All(r.ContainsKey) ? its.Average(i => r[i]).ToString("0.##", ci) : "";
+            var celdas = new List<string>
+            {
+                f.Id.ToString(ci), f.CodigoParticipante, f.Voz, f.Genero is null ? "" : f.Genero == GeneroVocal.Masculino ? "M" : "F", f.MotivoVoz, f.Proveedor, f.CondicionAdaptacion,
+                f.TonoInicial, f.Autorreporte, f.Turnos.ToString(ci), f.MensajesVoz.ToString(ci), f.Animado.ToString(ci),
+                f.Bajo.ToString(ci), f.Alegre.ToString(ci), f.Gentil.ToString(ci), f.Crisis ? "1" : "0",
+                f.FinUtc is { } fin ? ((int)(fin - f.InicioUtc).TotalSeconds).ToString(ci) : "",
+            };
+            celdas.AddRange(items.Select(i => r.TryGetValue(i, out var v) ? v.ToString(ci) : ""));
+            celdas.Add(Prom(VozAdaptativa.ItemsEr));
+            celdas.Add(Prom(VozAdaptativa.ItemsUt));
+            celdas.Add(f.PetsTotal?.ToString("0.##", ci) ?? "");
+            sb.AppendLine(string.Join(',', celdas.Select(Csv)));
+        }
+        var nombre = $"makoto-agente{(prueba ? "-prueba" : "")}-{DateTime.UtcNow:yyyy-MM-dd}.csv";
+        return File(new System.Text.UTF8Encoding(true).GetBytes(sb.ToString()), "text/csv; charset=utf-8", nombre);
+    }
+
+    // Comillas y protección contra fórmulas (= + - @), igual que el CSV principal
+    private static string Csv(string v)
+    {
+        if (v.Length > 0 && "=+-@".Contains(v[0]) && !double.TryParse(v, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out _)) v = "'" + v;
+        return v.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? $"\"{v.Replace("\"", "\"\"")}\"" : v;
     }
 }

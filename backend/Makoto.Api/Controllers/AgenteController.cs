@@ -58,7 +58,9 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
         // D-25: el motivo solo se muestra en sesiones de prueba (diagnóstico para el investigador)
         return Ok(new AgenteEstadoResponse(motivo is null, ajustes.Nombre, c is not null,
             c?.FinUtc is not null, ajustes.MaxTurnos, c?.Turnos ?? 0, ajustes.ContactoAyuda,
-            sesion.EsPrueba ? motivo : null, sesion.EsPrueba, voz?.Avatar));
+            sesion.EsPrueba ? motivo : null, sesion.EsPrueba, voz?.Avatar,
+            // D-26: si terminó sin crisis y conversó, se pide el cuestionario (también tras recargar la página)
+            c is { FinUtc: not null, Crisis: false, EvaluadaUtc: null, Turnos: > 0 }));
     }
 
     /// <summary>Empieza (o retoma) la conversación: elige la voz y devuelve el saludo hablado.</summary>
@@ -80,12 +82,20 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
         {
             var voz = await agente.ElegirVozAsync(sesion, ct);
             if (voz is null) return NoDisponible("sin-voz");
+            var tono = VozAdaptativa.Normalizar(request.Tono);
             c = new ConversacionAgente
             {
                 SesionId = id, CondicionVocalId = voz.CondicionId, Proveedor = voz.Proveedor, MotivoVoz = voz.Motivo,
                 InicioUtc = DateTime.UtcNow,
+                // D-26: condición sorteada (equilibrada) y tono de la frase de calibración
+                CondicionAdaptacion = await VozAdaptativa.SortearAsync(db, sesion.EsPrueba, ct),
+                TonoInicial = tono, TonoActual = tono, Autorreporte = request.Autorreporte ?? "",
             };
-            c.Mensajes.Add(new MensajeAgente { Rol = RolMensaje.Agente, Texto = AgenteApoyo.Saludo, CreadoUtc = DateTime.UtcNow });
+            c.Mensajes.Add(new MensajeAgente
+            {
+                Rol = RolMensaje.Agente, Texto = AgenteApoyo.Saludo, CreadoUtc = DateTime.UtcNow,
+                EstiloVoz = VozAdaptativa.Estilo(c.CondicionAdaptacion, c.TonoActual, c.Autorreporte),
+            });
             db.Conversaciones.Add(c);
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateException) { c = await ConversacionAsync(id, ct); }   // doble clic: ya se creó
@@ -93,20 +103,21 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
         }
         // Retomar: se repite el último mensaje del agente
         var ultimo = c.Mensajes.Where(m => m.Rol == RolMensaje.Agente).OrderBy(m => m.Id).LastOrDefault()?.Texto ?? AgenteApoyo.Saludo;
-        return Ok(Turno(ultimo, await VozAsync(c, ultimo, Emociones.Calida, ct), c, Emociones.Calida));
+        var estilo = VozAdaptativa.Estilo(c.CondicionAdaptacion, c.TonoActual, c.Autorreporte);
+        return Ok(Turno(ultimo, await VozAsync(c, ultimo, estilo, ct), c, Emociones.Calida));
     }
 
     /// <summary>Mensaje escrito.</summary>
     [HttpPost("mensaje")]
     [ProducesResponseType<TurnoAgenteResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Mensaje(Guid id, MensajeAgenteRequest request, CancellationToken ct) =>
-        await ProcesarAsync(id, request.Texto, "texto", null, ct);
+        await ProcesarAsync(id, request.Texto, "texto", null, null, ct);
 
     /// <summary>Mensaje hablado (multipart «audio»): ElevenLabs Scribe lo transcribe y sigue como un mensaje escrito.</summary>
     [HttpPost("voz")]
     [RequestSizeLimit(MaxAudioBytes + 64 * 1024)]
     [ProducesResponseType<TurnoAgenteResponse>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Voz(Guid id, IFormFile? audio, CancellationToken ct)
+    public async Task<IActionResult> Voz(Guid id, IFormFile? audio, [FromForm] string? tono, CancellationToken ct)
     {
         if (audio is null || audio.Length == 0 || audio.Length > MaxAudioBytes)
             return Problem(title: "Audio inválido", detail: "Grabe un mensaje de menos de un minuto.", statusCode: StatusCodes.Status400BadRequest);
@@ -132,7 +143,8 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
             return Problem(title: "No se escuchó nada", detail: "Hable un poco más cerca del micrófono o escriba su mensaje.",
                 statusCode: StatusCodes.Status422UnprocessableEntity);
         if (texto.Length > AgenteApoyo.MaxCaracteres) texto = texto[..AgenteApoyo.MaxCaracteres];
-        return await ProcesarAsync(id, texto, "voz", texto, ct);
+        // D-26: «tono» = categoría que midió el navegador en este mismo mensaje (el audio solo se usa para transcribir)
+        return await ProcesarAsync(id, texto, "voz", texto, VozAdaptativa.Tonos.Contains(tono) ? tono : null, ct);
     }
 
     /// <summary>La persona cierra la conversación.</summary>
@@ -146,7 +158,28 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
         return NoContent();
     }
 
-    private async Task<IActionResult> ProcesarAsync(Guid id, string mensaje, string entrada, string? transcripcion, CancellationToken ct)
+    /// <summary>D-26 · Cuestionario al terminar (PETS + chequeo). Solo una vez y solo si conversó sin crisis.</summary>
+    [HttpPost("evaluar")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Evaluar(Guid id, EvaluarAgenteRequest request, CancellationToken ct)
+    {
+        var c = await db.Conversaciones.SingleOrDefaultAsync(x => x.SesionId == id, ct);
+        if (c is null) return NotFound();
+        if (c.FinUtc is null || c.Crisis || c.EvaluadaUtc is not null)
+            return Problem(title: "Cuestionario no disponible", detail: "Este cuestionario ya se respondió o no corresponde.", statusCode: StatusCodes.Status409Conflict);
+        var pets = VozAdaptativa.PuntuarPets(request.Respuestas);
+        if (pets is null)
+            return Problem(title: "Respuestas incompletas", detail: "Responda todas las preguntas.", statusCode: StatusCodes.Status400BadRequest);
+        c.Evaluacion = System.Text.Json.JsonSerializer.Serialize(request.Respuestas);
+        c.PetsTotal = pets;
+        c.EvaluadaUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    private async Task<IActionResult> ProcesarAsync(Guid id, string mensaje, string entrada, string? transcripcion, string? tono,
+                                                    CancellationToken ct)
     {
         mensaje = mensaje.Trim();
         var (sesion, motivo) = await SesionHabilitadaAsync(id, ct);
@@ -174,25 +207,27 @@ public class AgenteController(MakotoDbContext db, AgenteApoyo agente, AjustesAge
 
         var ahora = DateTime.UtcNow;
         c.Turnos++;
+        if (tono is not null) c.TonoActual = tono;                 // D-26: el estilo sigue el último tono de voz
+        var estilo = VozAdaptativa.Estilo(c.CondicionAdaptacion, c.TonoActual, c.Autorreporte);
         if (!crisis && c.Turnos >= ajustes.MaxTurnos)
             texto += " Hemos llegado al final de nuestra conversación. Gracias por compartir conmigo; cuídate mucho.";
-        c.Mensajes.Add(new MensajeAgente { Rol = RolMensaje.Participante, Texto = mensaje, Entrada = entrada, Riesgo = riesgo, CreadoUtc = ahora });
-        c.Mensajes.Add(new MensajeAgente { Rol = RolMensaje.Agente, Texto = texto, Riesgo = crisis, CreadoUtc = ahora.AddTicks(1) });
+        c.Mensajes.Add(new MensajeAgente { Rol = RolMensaje.Participante, Texto = mensaje, Entrada = entrada, Riesgo = riesgo, CreadoUtc = ahora, Tono = tono });
+        c.Mensajes.Add(new MensajeAgente { Rol = RolMensaje.Agente, Texto = texto, Riesgo = crisis, CreadoUtc = ahora.AddTicks(1), EstiloVoz = estilo });
         if (crisis) { c.Crisis = true; log.LogWarning("Agente: señal de riesgo en la conversación {Conversacion}.", c.Id); }
         if (crisis || c.Turnos >= ajustes.MaxTurnos) c.FinUtc = ahora;
         await db.SaveChangesAsync(ct);
 
-        return Ok(Turno(texto, await VozAsync(c, texto, emocion, ct), c, emocion, transcripcion));
+        return Ok(Turno(texto, await VozAsync(c, texto, estilo, ct), c, emocion, transcripcion));
     }
 
-    private async Task<(byte[]?, string?, string)> VozAsync(ConversacionAgente c, string texto, string emocion, CancellationToken ct)
+    private async Task<(byte[]?, string?, string)> VozAsync(ConversacionAgente c, string texto, string estilo, CancellationToken ct)
     {
         var voz = c.CondicionVocalId is { } cid
             ? await db.Condiciones.AsNoTracking().Where(x => x.Id == cid).Select(x => new { x.AgenteVozId, x.Genero }).SingleOrDefaultAsync(ct)
             : null;
         var avatar = voz is null ? Avatares.Chica : Avatares.DeGenero(voz.Genero);
         if (voz?.AgenteVozId is null) return (null, null, avatar);
-        var (audio, tipo) = await agente.SintetizarAsync(c.Proveedor, voz.AgenteVozId, texto, ct, emocion);
+        var (audio, tipo) = await agente.SintetizarAsync(c.Proveedor, voz.AgenteVozId, texto, ct, estilo);
         return (audio, tipo, avatar);
     }
 

@@ -94,7 +94,7 @@ function Conversacion({ token, id, alCerrar }) {
           {mensajes.map((m, i) => (
             <li key={i} className={`burbuja ${m.rol === 'participante' ? 'burbuja-yo' : 'burbuja-agente'}`}>
               <span className="nota">{m.rol === 'participante' ? `Participante${m.entrada === 'voz' ? ' (voz)' : ''}` : 'Agente'}
-                {m.riesgo ? ' · ⚠ riesgo' : ''} · {new Date(m.creadoUtc).toLocaleTimeString()}</span><br />{m.texto}
+                {m.riesgo ? ' · ⚠ riesgo' : ''}{m.tono ? ` · tono ${m.tono}` : ''}{m.estiloVoz ? ` · voz ${m.estiloVoz}` : ''} · {new Date(m.creadoUtc).toLocaleTimeString()}</span><br />{m.texto}
             </li>
           ))}
         </ol>
@@ -110,29 +110,40 @@ function EnsayoAgente({ token, datos }) {
   const mapeadas = datos.voces.filter((v) => v.agenteVozId)
   const [condicionId, setCondicionId] = useState(mapeadas[0]?.id ?? '')
   const [abierto, setAbierto] = useState(0)          // cambia la key para reiniciar el ensayo
+  const [condicion, setCondicion] = useState('adaptada')   // D-26: condición a probar
 
-  const memoria = useRef({ historial: [], usados: 0 })   // se vacía en cada «Abrir ensayo»
+  // Se vacía en cada «Abrir ensayo». D-26: también guarda el tono y el autorreporte de la calibración.
+  const memoria = useRef({ historial: [], usados: 0, tono: 'sin-datos', autorreporte: '' })
 
   const cliente = useMemo(() => {
     const turno = async (mensaje) => {
       const m = memoria.current
-      const r = await agenteAdmin.ensayo(token, { condicionId: condicionId === '' ? null : Number(condicionId), mensaje, historial: [...m.historial], turnosUsados: m.usados })
+      const r = await agenteAdmin.ensayo(token, {
+        condicionId: condicionId === '' ? null : Number(condicionId), mensaje, historial: [...m.historial], turnosUsados: m.usados,
+        condicion, tono: m.tono, autorreporte: m.autorreporte || null,
+      })
       if (mensaje) { m.historial.push({ rol: 'participante', texto: mensaje }); m.usados += 1 }
       m.historial.push({ rol: 'agente', texto: r.texto })
       return r
     }
     return {
       estado: async () => ({ disponible: true, nombre: datos.nombre, contactoAyuda: datos.contactoAyuda, maxTurnos: datos.maxTurnos }),
-      iniciar: () => turno(null),
+      iniciar: (calibracion = {}) => {
+        memoria.current.tono = calibracion.tono ?? 'sin-datos'
+        memoria.current.autorreporte = calibracion.autorreporte ?? ''
+        return turno(null)
+      },
       mensaje: (t) => turno(t),
-      voz: async (blob) => {
+      voz: async (blob, tono) => {
+        if (tono && tono !== 'sin-datos') memoria.current.tono = tono   // D-26: el estilo sigue el último tono
         const { texto } = await agenteAdmin.ensayoVoz(token, blob)
         if (!texto?.trim()) throw Object.assign(new Error('No se escuchó nada. Intenta de nuevo.'), { status: 422 })
         return { ...(await turno(texto.trim())), transcripcion: texto.trim() }
       },
       terminar: async () => {},
+      evaluar: async () => {},   // el ensayo no guarda el cuestionario
     }
-  }, [token, condicionId, datos.nombre, datos.contactoAyuda, datos.maxTurnos])
+  }, [token, condicionId, condicion, datos.nombre, datos.contactoAyuda, datos.maxTurnos])
 
   return (
     <section className="tarjeta ancha ensayo-agente" id="probar-agente">
@@ -148,11 +159,18 @@ function EnsayoAgente({ token, datos }) {
             {mapeadas.map((v) => <option key={v.id} value={v.id}>{v.codigo} → {v.agenteVozNombre ?? v.agenteVozId}</option>)}
           </select>
         </label>
-        <button type="button" className="principal" onClick={() => { memoria.current = { historial: [], usados: 0 }; setAbierto((n) => n + 1) }}>
+        {/* D-26: probar la voz adaptativa o la fija */}
+        <label className="campo">Condición de voz
+          <select value={condicion} onChange={(e) => { setCondicion(e.target.value); setAbierto(0) }}>
+            <option value="adaptada">Adaptada (sigue el tono de quien habla)</option>
+            <option value="fija">Fija (siempre neutral)</option>
+          </select>
+        </label>
+        <button type="button" className="principal" onClick={() => { memoria.current = { historial: [], usados: 0, tono: 'sin-datos', autorreporte: '' }; setAbierto((n) => n + 1) }}>
           {abierto ? 'Reiniciar ensayo' : 'Abrir ensayo'}
         </button>
       </div>
-      {abierto > 0 && <AgenteApoyo key={`${abierto}-${condicionId}`} cliente={cliente} ensayo />}
+      {abierto > 0 && <AgenteApoyo key={`${abierto}-${condicionId}-${condicion}`} cliente={cliente} ensayo />}
     </section>
   )
 }
@@ -167,6 +185,16 @@ export default function AgenteView() {
   const [abierta, setAbierta] = useState(null)
   const [mensaje, setMensaje] = useState(null)
   const [error, setError] = useState(null)
+
+  // D-26: descarga del CSV del agente
+  async function bajarCsv(prueba) {
+    try {
+      const blob = await agenteAdmin.csv(token, prueba)
+      const url = URL.createObjectURL(blob)
+      const a = Object.assign(document.createElement('a'), { href: url, download: `makoto-agente${prueba ? '-prueba' : ''}-${new Date().toISOString().slice(0, 10)}.csv` })
+      a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (e) { alError(e) }
+  }
 
   const alError = useCallback((e) => (e?.status === 401 ? salir() : setError(e?.message ?? 'Error')), [salir])
 
@@ -279,16 +307,23 @@ export default function AgenteView() {
         <section className="tarjeta ancha">
           <h2>Conversaciones</h2>
           <p className="nota">Solo texto, anónimas (código del participante). Uso exclusivo del equipo de investigación.</p>
+          {/* D-26: CSV del experimento de voz adaptativa (una fila por conversación, sin texto) */}
+          <div className="fila">
+            <button type="button" className="secundario chico" onClick={() => bajarCsv(false)}>Descargar CSV del agente</button>
+            <button type="button" className="enlace" onClick={() => bajarCsv(true)}>CSV de sesiones de prueba</button>
+          </div>
           {conversaciones.length === 0 ? <p className="nota">Todavía no hay conversaciones.</p> : (
             <table className="tabla-tarjetas">
-              <thead><tr><th>Inicio</th><th>Participante</th><th>Voz</th><th>Mensajes</th><th>Estado</th><th><span className="solo-lector">Ver</span></th></tr></thead>
+              <thead><tr><th>Inicio</th><th>Participante</th><th>Voz</th><th>Condición · tono</th><th>Mensajes</th><th>PETS</th><th>Estado</th><th><span className="solo-lector">Ver</span></th></tr></thead>
               <tbody>
                 {conversaciones.map((c) => (
                   <tr key={c.id} className={c.crisis ? 'resaltado' : undefined}>
                     <td data-label="Inicio">{new Date(c.inicioUtc).toLocaleString()}</td>
                     <td data-label="Participante">{c.codigoParticipante}{c.esPrueba && <span className="etiqueta-prueba">prueba</span>}</td>
                     <td data-label="Voz">{c.voz ?? '—'} · {c.motivoVoz === 'ranking' ? 'su n.º 1' : 'al azar'}</td>
+                    <td data-label="Condición · tono">{c.condicionAdaptacion || '—'} · {c.tonoInicial || '—'} / {c.autorreporte || '—'}</td>
                     <td data-label="Mensajes">{c.turnos}</td>
+                    <td data-label="PETS">{c.petsTotal ?? '—'}</td>
                     <td data-label="Estado">{c.crisis ? '⚠ Riesgo' : c.finUtc ? 'Terminada' : 'Abierta'}</td>
                     <td data-label="Ver"><button className="secundario chico" onClick={() => setAbierta(c.id)}>Ver</button></td>
                   </tr>

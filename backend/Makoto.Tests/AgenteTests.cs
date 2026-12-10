@@ -86,4 +86,38 @@ public class AgenteTests
         Assert.Contains("Bienestar", s);
         Assert.Contains("Aru", s);
     }
+
+    // ── D-26 · Voz adaptativa ──
+
+    [Theory]
+    [InlineData("adaptada", "animado", "", "alegre")]
+    [InlineData("adaptada", "bajo", "alegre", "gentil")]
+    [InlineData("adaptada", "neutral", "triste", "neutral")]
+    [InlineData("adaptada", "sin-datos", "triste", "gentil")]
+    [InlineData("adaptada", "sin-datos", "alegre", "alegre")]
+    [InlineData("fija", "animado", "alegre", "neutral")]
+    [InlineData("fija", "bajo", "triste", "neutral")]
+    public void VozAdaptativa_EligeElEstiloSegunCondicionYTono(string condicion, string tono, string autorreporte, string estilo) =>
+        Assert.Equal(estilo, VozAdaptativa.Estilo(condicion, tono, autorreporte));
+
+    [Fact]
+    public void VozAdaptativa_PuntuaPetsComoElArticulo()
+    {
+        var r = VozAdaptativa.ItemsEr.ToDictionary(i => i, _ => 80);
+        foreach (var i in VozAdaptativa.ItemsUt) r[i] = 30;
+        r[VozAdaptativa.Chequeo] = 5;
+        Assert.Equal(60.0, VozAdaptativa.PuntuarPets(r));          // 0,6 · 80 + 0,4 · 30
+        r.Remove("PETS_U3");
+        Assert.Null(VozAdaptativa.PuntuarPets(r));                 // falta un ítem
+        r["PETS_U3"] = 101;
+        Assert.Null(VozAdaptativa.PuntuarPets(r));                 // fuera de rango
+    }
+
+    [Fact]
+    public void VozAdaptativa_EstilosDistintosParaElevenLabs()
+    {
+        Assert.True(VozAdaptativa.AjustesElevenLabs("alegre").Velocidad > VozAdaptativa.AjustesElevenLabs("gentil").Velocidad);
+        Assert.True(VozAdaptativa.AjustesElevenLabs("alegre").Estabilidad < VozAdaptativa.AjustesElevenLabs("gentil").Estabilidad);
+        Assert.Equal("sin-datos", VozAdaptativa.Normalizar("furioso"));
+    }
 }

@@ -4,6 +4,10 @@
 // · No forma parte del estudio: la conversación es opcional y se guarda solo como texto anónimo.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { agente } from '../../services/api.js'
+// D-26: tono de voz del participante (medido en el navegador) y cuestionario final
+import CalibracionTono from './CalibracionTono.jsx'
+import EvaluacionAgente from './EvaluacionAgente.jsx'
+import { analizarGrabacion } from './vozTono.js'
 
 const MAX_GRABACION_S = 60
 
@@ -111,10 +115,11 @@ function Avatar({ personaje = 'chica', emocion = 'calida', estado, mandoRef }) {
 export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo = false }) {
   const cliente = useMemo(() => clienteExterno ?? (sesionId ? {
     estado: () => agente.estado(sesionId),
-    iniciar: () => agente.iniciar(sesionId),
+    iniciar: (calibracion) => agente.iniciar(sesionId, calibracion),
     mensaje: (t) => agente.mensaje(sesionId, t),
-    voz: (b) => agente.voz(sesionId, b),
+    voz: (b, tono) => agente.voz(sesionId, b, tono),
     terminar: () => agente.terminar(sesionId),
+    evaluar: (respuestas) => agente.evaluar(sesionId, respuestas),
   } : null), [clienteExterno, sesionId])
   const [info, setInfo] = useState(null)            // estado del servidor (disponible, nombre, contacto…)
   const [acepta, setAcepta] = useState(false)
@@ -130,6 +135,7 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
   const [segundos, setSegundos] = useState(0)
   const [emocion, setEmocion] = useState('calida')   // D-25: expresión del avatar
   const [personaje, setPersonaje] = useState(null)  // D-25: «chica» o «chico» según la voz
+  const [calibracion, setCalibracion] = useState(null)  // D-26: { tono, autorreporte } antes de conversar
 
   const audioRef = useRef(null)
   const ctxRef = useRef(null)
@@ -219,7 +225,7 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
   }, [animarBoca])
 
   const aplicarTurno = (turno, propio) => {
-    setMensajes((m) => [...m, ...(propio ? [{ rol: 'yo', texto: propio }] : []), { rol: 'agente', texto: turno.texto }])
+    setMensajes((m) => [...m, ...(propio ? [{ rol: 'yo', texto: propio }] : []), { rol: 'agente', texto: turno.texto, estilo: turno.estilo }])
     setCrisis((c) => c || turno.crisis)
     setTerminada(turno.terminada)
     setRestantes(turno.turnosRestantes)
@@ -239,7 +245,7 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
   const empezar = async () => {
     prepararAudio()
     setAbierto(true); setEstado('pensando'); setError(null)
-    try { aplicarTurno(await cliente.iniciar()) } catch (e) { fallo(e) }
+    try { aplicarTurno(await cliente.iniciar(calibracion ?? {})) } catch (e) { fallo(e) }
   }
 
   const enviar = async (e) => {
@@ -275,7 +281,9 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
       if (blob.size < 1500) { setEstado('quieto'); setError('No se escuchó nada. Intenta de nuevo.'); return }
       setEstado('pensando')
       try {
-        const turno = await cliente.voz(blob)
+        // D-26: el tono se mide aquí (≈ 0,1 s); al servidor solo llega la categoría junto con el audio a transcribir
+        const { tono } = await analizarGrabacion(blob)
+        const turno = await cliente.voz(blob, tono)
         aplicarTurno(turno, turno.transcripcion || '(mensaje de voz)')
       } catch (err) { fallo(err) }
     }
@@ -303,6 +311,12 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
     setConVoz(!conVoz)
   }
 
+  // D-26: si recargó la página después de terminar, aún puede responder el cuestionario
+  if (!abierto && info?.pideEvaluacion) return (
+    <section className="tarjeta agente" aria-label={`Cuestionario sobre ${info.nombre}`}>
+      <EvaluacionAgente nombre={info.nombre} enviar={cliente.evaluar} />
+    </section>
+  )
   if (!info?.disponible && !abierto) {
     // D-25: en sesiones de prueba se explica por qué no aparece (los participantes reales no ven nada)
     const motivos = { apagado: 'el agente está apagado en el panel (pestaña «Agente»)', 'sin-gemini': 'falta GoogleAI__ApiKey en Render',
@@ -330,7 +344,7 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
         <p><strong>Antes de empezar:</strong></p>
         <ul>
           <li>{nombre} es un programa de inteligencia artificial, no una persona ni un profesional de salud mental.</li>
-          <li>La conversación se guarda solo como texto y de forma anónima (no se guarda tu voz).</li>
+          <li>Se guardan de forma anónima solo el texto, cómo dices que te sientes, el tono de tu voz como una categoría (por ejemplo, «animado») y tus respuestas finales. Tu voz no se guarda.</li>
           <li>Para responder, tus mensajes se procesan con servicios de Google (Gemini) y ElevenLabs.</li>
           <li>Si necesitas ayuda ahora: {contacto}.</li>
         </ul>
@@ -339,8 +353,10 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
         <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
         <span>Entiendo el aviso y quiero conversar.</span>
       </label>
+      {/* D-26: frase hablada (tono medido en el dispositivo) y autorreporte antes de empezar */}
+      {acepta && <CalibracionTono nombre={nombre} onCambio={setCalibracion} mostrarMedidas={ensayo} />}
       <div className="fila">
-        <button className="principal" disabled={!acepta} onClick={empezar}>Conversar con {nombre}</button>
+        <button className="principal" disabled={!acepta || !calibracion} onClick={empezar}>Conversar con {nombre}</button>
       </div>
     </section>
   )
@@ -363,6 +379,7 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
         {mensajes.map((m, i) => (
           <p key={i} className={`burbuja ${m.rol === 'yo' ? 'burbuja-yo' : 'burbuja-agente'}`}>
             <span className="solo-lector">{m.rol === 'yo' ? 'Tú: ' : `${nombre}: `}</span>{m.texto}
+            {ensayo && m.estilo && <span className="nota estilo-voz"> · voz {m.estilo}{m.tono ? ` (tono ${m.tono})` : ''}</span>}
           </p>
         ))}
         {estado === 'pensando' && <div className="burbuja burbuja-agente escribiendo" aria-hidden="true"><span /><span /><span /></div>}
@@ -404,8 +421,11 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
         {restantes !== null && !terminada && <span className="nota">Quedan {restantes} mensajes</span>}
         {!terminada
           ? <button type="button" className="secundario" onClick={terminar}>Terminar conversación</button>
-          : <p className="nota">Gracias por conversar. Ya puedes cerrar esta página.</p>}
+          : (crisis || !mensajes.some((m) => m.rol === 'yo')) && <p className="nota">Gracias por conversar. Ya puedes cerrar esta página.</p>}
       </div>
+
+      {/* D-26: cuestionario al terminar (no tras una crisis ni si no llegó a escribir) */}
+      {terminada && !crisis && mensajes.some((m) => m.rol === 'yo') && <EvaluacionAgente nombre={nombre} enviar={cliente.evaluar} />}
     </section>
   )
 }

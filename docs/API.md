@@ -75,6 +75,9 @@ Participante (sin login, límite 12/min por sesión). Solo para sesiones `Comple
 | `POST /api/sesiones/{id}/agente/mensaje` | `{texto}` (1–500) → `{texto, audioBase64, tipoAudio, crisis, terminada, turnosRestantes, emocion, avatar}` (`emocion`: calida · empatica · animo · neutral; `avatar`: chica · chico). `409` si terminó · `502`/`504` si Gemini falla |
 | `POST /api/sesiones/{id}/agente/voz` | multipart `audio` (≤ 5 MB) → igual que `mensaje` más `transcripcion`. `422` si no se escuchó nada |
 | `POST /api/sesiones/{id}/agente/terminar` | `204` |
+| `POST /api/sesiones/{id}/agente/evaluar` | D-26 · `{respuestas: {PETS_E1…PETS_U4: 0–100, CHK_ADAPTA: 1–7}}` → `204`. Una vez, solo si terminó sin crisis (`409` si no corresponde, `400` si falta alguna) |
+
+D-26: `iniciar` acepta además `tono` (`animado` · `neutral` · `bajo` · `sin-datos`) y `autorreporte` (`alegre` · `tranquilo` · `triste` · `estresado`); `voz` acepta el campo de formulario `tono` (categoría medida en el navegador). `GET …/agente` devuelve `pideEvaluacion`.
 
 Panel (`/api/admin/agente`, lectura Admin e Investigador; cambios solo Admin):
 
@@ -86,6 +89,7 @@ Panel (`/api/admin/agente`, lectura Admin e Investigador; cambios solo Admin):
 | `POST /api/admin/agente/probar` | `{proveedor, vozId, texto?}` → audio del saludo |
 | `POST /api/admin/agente/ensayo` | Provisional, solo Admin, límite 120/min. `{condicionId?, mensaje?, historial: [{rol, texto}], turnosUsados}` → mismo turno que el participante (`mensaje` vacío = saludo). Funciona con el agente apagado; no guarda nada |
 | `POST /api/admin/agente/ensayo/voz` | Provisional. multipart `audio` → `{texto}` (transcripción con Scribe) |
+| `GET /api/admin/agente/exportar.csv?prueba=` | D-26 · CSV del experimento de voz adaptativa (Admin e Investigador; sin texto de los mensajes) |
 | `GET /api/admin/agente/conversaciones` · `/{id}` | Lista (200 últimas) y mensajes de una conversación (solo Admin) |
 
 `POST /api/admin/voces` acepta además `agenteProveedor`, `agenteVozId` y `agenteVozNombre` (los envía «Generar voz con IA»).

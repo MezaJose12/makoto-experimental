@@ -196,11 +196,13 @@ export const generacion = {
 // Cada turno devuelve { texto, audioBase64, tipoAudio, crisis, terminada, turnosRestantes, transcripcion? }
 export const agente = {
   estado: (id) => request(`/api/sesiones/${id}/agente`),
-  iniciar: (id) => request(`/api/sesiones/${id}/agente/iniciar`, { method: 'POST', body: { aceptaAviso: true } }),
+  // D-26: { tono, autorreporte } de la calibración (el tono es una categoría; el audio no sale del dispositivo)
+  iniciar: (id, calibracion = {}) => request(`/api/sesiones/${id}/agente/iniciar`, { method: 'POST', body: { aceptaAviso: true, ...calibracion } }),
   mensaje: (id, texto) => request(`/api/sesiones/${id}/agente/mensaje`, { method: 'POST', body: { texto } }),
   // Mensaje hablado: el audio del micrófono (webm/ogg/mp4) se transcribe en el servidor y no se guarda
-  voz: async (id, blob) => {
+  voz: async (id, blob, tono) => {
     const datos = new FormData()
+    if (tono) datos.append('tono', tono)   // D-26
     datos.append('audio', blob, `mensaje.${blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm'}`)
     const r = await fetch(`${BASE_URL}/api/sesiones/${id}/agente/voz`, { method: 'POST', body: datos })
     const data = r.headers.get('content-type')?.includes('json') ? await r.json() : null
@@ -208,6 +210,8 @@ export const agente = {
     return data
   },
   terminar: (id) => request(`/api/sesiones/${id}/agente/terminar`, { method: 'POST' }),
+  // D-26: cuestionario final { PETS_E1: 0–100, …, CHK_ADAPTA: 1–7 }
+  evaluar: (id, respuestas) => request(`/api/sesiones/${id}/agente/evaluar`, { method: 'POST', body: { respuestas } }),
 }
 
 // D-25: configuración del agente en el panel
@@ -225,6 +229,12 @@ export const agenteAdmin = {
     return r.blob()
   },
   conversaciones: (token) => request('/api/admin/agente/conversaciones', conClave(token)),
+  // D-26: CSV del experimento de voz adaptativa (sin texto de los mensajes)
+  csv: async (token, prueba = false) => {
+    const r = await fetch(`${BASE_URL}/api/admin/agente/exportar.csv${prueba ? '?prueba=true' : ''}`, { headers: autorizacion(token) })
+    if (!r.ok) throw new ApiError(r.status, await r.json().catch(() => null))
+    return r.blob()
+  },
   mensajes: (token, id) => request(`/api/admin/agente/conversaciones/${id}`, conClave(token)),
   // D-25 provisional: ensayo del agente desde el panel (sin sesión; no guarda nada)
   ensayo: (token, datos) => request('/api/admin/agente/ensayo', { method: 'POST', body: datos, ...conClave(token) }),

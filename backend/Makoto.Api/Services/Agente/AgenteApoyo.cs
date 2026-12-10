@@ -37,7 +37,7 @@ public static partial class Emociones
         return (Etiqueta().Replace(texto, "").Trim(), e);
     }
 
-    /// <summary>Estilo de lectura para Gemini TTS (ElevenLabs lee igual; la emoción la da el texto).</summary>
+    /// <summary>Estilo de lectura por emoción del texto (D-25). Desde D-26 el estilo de la voz lo decide VozAdaptativa.</summary>
     public static string Estilo(string emocion) => emocion switch
     {
         Empatica => "Habla con ternura y comprensión, en voz suave y a ritmo lento.",
@@ -119,15 +119,18 @@ public sealed class AgenteApoyo(MakotoDbContext db, AjustesAgente ajustes, IMode
 
     /// <summary>Sintetiza el texto con la voz del agente. Si falla, devuelve null y la PWA muestra solo el subtítulo.</summary>
     public async Task<(byte[]? Audio, string? Tipo)> SintetizarAsync(string proveedorId, string vozId, string texto, CancellationToken ct,
-                                                                     string emocion = Emociones.Calida)
+                                                                     string estilo = VozAdaptativa.EstiloNeutral)
     {
+        // D-26: el estilo (alegre · gentil · neutral) lo decide la condición de voz adaptativa, no la emoción del texto,
+        // para que en la condición «fija» la voz suene siempre igual.
         var p = proveedores.FirstOrDefault(x => x.Id == proveedorId);
         if (p is null || !p.Configurado) return (null, null);
         try
         {
-            var audio = await p.GenerarAsync(new SolicitudVozIA(vozId, texto, null,
-                p.Id == "gemini" ? Emociones.Estilo(emocion) : null,
-                null, null, null, null), ct);
+            var (estabilidad, velocidad) = VozAdaptativa.AjustesElevenLabs(estilo);
+            var audio = await p.GenerarAsync(p.Id == "gemini"
+                ? new SolicitudVozIA(vozId, texto, null, VozAdaptativa.EstiloGemini(estilo), null, null, null, null)
+                : new SolicitudVozIA(vozId, texto, null, null, estabilidad, null, velocidad, null), ct);
             return (audio.Datos, audio.TipoContenido);
         }
         catch (Exception e) when (e is ProveedorVozException or HttpRequestException or TaskCanceledException)

@@ -313,6 +313,22 @@ namespace Makoto.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Autorreporte")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasDefaultValue("")
+                        .HasColumnName("autorreporte");
+
+                    b.Property<string>("CondicionAdaptacion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("")
+                        .HasColumnName("condicion_adaptacion");
+
                     b.Property<int?>("CondicionVocalId")
                         .HasColumnType("integer")
                         .HasColumnName("condicion_vocal_id");
@@ -320,6 +336,14 @@ namespace Makoto.Api.Migrations
                     b.Property<bool>("Crisis")
                         .HasColumnType("boolean")
                         .HasColumnName("crisis");
+
+                    b.Property<string>("Evaluacion")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("evaluacion");
+
+                    b.Property<DateTime?>("EvaluadaUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("evaluada_utc");
 
                     b.Property<DateTime?>("FinUtc")
                         .HasColumnType("timestamp with time zone")
@@ -335,6 +359,10 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("motivo_voz");
 
+                    b.Property<double?>("PetsTotal")
+                        .HasColumnType("double precision")
+                        .HasColumnName("pets_total");
+
                     b.Property<string>("Proveedor")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -344,6 +372,22 @@ namespace Makoto.Api.Migrations
                     b.Property<Guid>("SesionId")
                         .HasColumnType("uuid")
                         .HasColumnName("sesion_id");
+
+                    b.Property<string>("TonoActual")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasDefaultValue("")
+                        .HasColumnName("tono_actual");
+
+                    b.Property<string>("TonoInicial")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasDefaultValue("")
+                        .HasColumnName("tono_inicial");
 
                     b.Property<int>("Turnos")
                         .HasColumnType("integer")
@@ -894,6 +938,11 @@ namespace Makoto.Api.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("entrada");
 
+                    b.Property<string>("EstiloVoz")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("estilo_voz");
+
                     b.Property<bool>("Riesgo")
                         .HasColumnType("boolean")
                         .HasColumnName("riesgo");
@@ -909,6 +958,11 @@ namespace Makoto.Api.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("texto");
+
+                    b.Property<string>("Tono")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("tono");
 
                     b.HasKey("Id");
 

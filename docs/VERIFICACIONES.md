@@ -169,6 +169,16 @@ Después de la migración única (T2-34), con la base de `producción` vacía. U
 - [ ] Con la cuenta `Investigador`, A2 se ve sin botones de cambio y `PUT /api/admin/voces/conjunto` responde `403`.
 - [ ] `pytest -q tests` en `tools/audio-pipeline` (incluye `test_procesar.py`) y `dotnet test` en verde.
 
+## Verificación de D-26 (voz adaptativa · en Render)
+
+- [ ] Tras la migración `VozAdaptativa`, Render arranca sin errores.
+- [ ] Ensayo, condición «Adaptada»: al hablar con energía la calibración dice `animado` y las respuestas muestran «voz alegre»; hablando lento y monótono, `bajo` y «voz gentil». Se escucha la diferencia.
+- [ ] Ensayo, condición «Fija»: siempre «voz neutral», hable como hable.
+- [ ] «Prefiero no usar el micrófono» permite continuar; con «Triste», en adaptada la voz es gentil.
+- [ ] Sesión de prueba completa → conversar → «Terminar»: aparece el cuestionario (11 preguntas); enviarlo vacío marca «Faltan 11»; al enviarlo, «¡Gracias!». Recargar antes de responder vuelve a mostrar el cuestionario.
+- [ ] Panel → «Agente» → «CSV de sesiones de prueba»: una fila con condición, tono, autorreporte, ítems y PETS.
+- [ ] Varias conversaciones reales seguidas alternan entre adaptada y fija (sorteo equilibrado).
+
 ## Verificación de D-25 (agente de apoyo emocional · en Render)
 
 - [ ] Tras la migración `AgenteConversacional`, Render arranca sin errores.

@@ -228,6 +228,24 @@ Crea `conversaciones_agente` y `mensajes_agente` y agrega a `condiciones_vocales
 
 **Ajustes opcionales en Render** (si no se guardan desde el panel): `Agente__Activo`, `Agente__Nombre` (por defecto «Aru»), `Agente__MaxTurnos` (10), `Agente__ContactoAyuda`, `Agente__VentanaHoras` (3: horas tras terminar el estudio en que se ofrece), `Agente__MaxTokens` (1024; incluye los tokens de razonamiento), `Agente__NivelRazonamiento` (`low`; si el modelo lo rechaza, Makoto reintenta sin él), `Agente__ModeloStt` (`scribe_v2`), `GoogleAI__ModeloAgente`, `Seguridad__AgenteSolicitudesPorMinuto` (12). La cabecera `Permissions-Policy` ahora permite `microphone=(self)`.
 
+## Voz adaptativa del agente (D-26)
+
+Experimento **dentro del agente posterior** (el estudio principal no cambia). Mide si adaptar el tono de la voz del asistente a la emoción del participante cambia la empatía percibida.
+
+1. **Antes de conversar:** el participante dice una frase («cuéntale cómo te fue hoy») y responde «¿Cómo te sientes ahora?» (alegre, tranquilo, triste o estresado). El navegador mide en esa grabación la variación del F0, el ritmo y la variación de energía (`vozTono.js`) y la clasifica como `animado`, `neutral` o `bajo`. **La grabación no se guarda ni se envía:** solo llega la categoría. Puede seguir sin micrófono (`sin-datos`).
+2. **Sorteo equilibrado** por conversación: **adaptada** (tono animado → voz *alegre*; tono bajo → voz *gentil*, suave y lenta; neutral → normal; sin micrófono, decide el autorreporte) o **fija** (siempre normal). Cada mensaje de voz vuelve a medir el tono y la voz lo sigue. El **texto** de Gemini es el mismo en ambas condiciones: solo cambia cómo suena. ElevenLabs: estabilidad y velocidad (alegre 0,30 · 1,08; gentil 0,70 · 0,90; normal 0,50 · 1,00); Gemini: indicación de estilo de lectura.
+3. **Al terminar** (no después de una crisis): PETS completa (10 ítems, 0–100) y un chequeo de manipulación («su tono de voz se ajustó a cómo me sentía», 1–7).
+4. **Datos:** Panel → «Agente» → «Descargar CSV del agente» (`/api/admin/agente/exportar.csv`, también `?prueba=true`): una fila por conversación con condición, tono inicial, autorreporte, tonos y estilos por mensaje, ítems PETS, PETS-ER, PETS-UT, PETS total y chequeo. No incluye el texto de los mensajes.
+5. **Ensayo:** «Probar el agente» permite elegir la condición y muestra el tono medido, sus números y el estilo de cada respuesta.
+
+**Migración (una vez, en el PC):**
+```powershell
+dotnet ef migrations add VozAdaptativa --project backend/Makoto.Api
+```
+Agrega a `conversaciones_agente` las columnas `condicion_adaptacion`, `tono_inicial`, `autorreporte`, `tono_actual`, `evaluacion` (jsonb), `pets_total` y `evaluada_utc`, y a `mensajes_agente` `tono` y `estilo_voz`.
+
+**Calibrar el detector:** `node tools/tono/probar-tono.mjs grabacion.wav …` (ver `tools/tono/README.md`). Los umbrales son heurísticos; ajústelos con el piloto comparando con el autorreporte.
+
 ## Sesiones de prueba y ajustes del estudio (D-22)
 
 - **Panel → pestaña «Estudio»** (`/admin/estudio`): código del estudio, código de prueba y meta. Se aplican al instante, sin desplegar; muestra el enlace y el QR de cada código (copiar, descargar PNG, imprimir). El Investigador solo los ve.
@@ -355,6 +373,9 @@ powershell -ExecutionPolicy Bypass -File tools\verificar.ps1
 | Panel «Agente»: «Guardar» de una voz no parece hacer nada | Desde el 08/12 la fila muestra «Guardado ✓» o el error en la misma fila. Si el botón está gris, no hay cambios por guardar |
 | Agente: «gemini-3.8-flash is currently experiencing high demand» (503) o «Gemini está saturado» | Pico de demanda de Google. Desde el 08/12 Makoto reintenta tras 1 s y pasa a `gemini-3.6-flash` y luego a `gemini-3.5-flash-lite` (también si un modelo agota su cuota, 429). Cambie el orden con `GoogleAI__ModelosAgente=modeloA,modeloB,…`. Si fallan todos, espere un minuto; con participantes reales conviene activar la facturación (prioridad más alta) |
 | Agente: «Thinking level THINKING_LEVEL_MINIMAL is not supported for this model» | Corregido el 08/12: el nivel por defecto pasó a `low` y, si el modelo rechaza un nivel, se reintenta sin él. Si tenía `Agente__NivelRazonamiento=minimal` en Render, bórrelo |
+| Tras desplegar D-26: `column c.condicion_adaptacion does not exist` | Falta la migración: `dotnet ef migrations add VozAdaptativa --project backend/Makoto.Api`, commit y desplegar |
+| Agente: el tono sale siempre `sin-datos` | La frase fue muy corta (menos de 1 s con voz) o el navegador no pudo decodificar la grabación. Pida hablar 5–10 s; en el ensayo se ven los números |
+| Agente: el tono sale casi siempre `animado` o `bajo` | Los umbrales no se ajustan a esos micrófonos. Calíbrelos con `tools/tono/probar-tono.mjs` y `UMBRALES` en `vozTono.js` |
 | Agente: responde solo con texto, sin voz | El proveedor de la voz falló (saldo, clave o id de la voz). Pruebe la voz con «Probar» en la pestaña «Agente»; el log dice «El agente no pudo sintetizar…» |
 | Agente: «No se pudo usar el micrófono» | El participante negó el permiso o el navegador no permite grabar: puede escribir. Requiere HTTPS (Render lo tiene) |
 | Tras desplegar D-22, el log dice `column s.es_prueba does not exist` | Falta la migración: `dotnet ef migrations add SesionesDePrueba --project backend/Makoto.Api`, commit y desplegar de nuevo |
