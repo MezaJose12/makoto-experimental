@@ -3,6 +3,8 @@
 // · Habla con la voz n.º 1 del ranking del participante (o una al azar del grupo), tal cual, sin PSOLA.
 // · No forma parte del estudio: la conversación es opcional y se guarda solo como texto anónimo.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+// D-27: controles de Mantine
+import { Alert, Button, Checkbox, Group, Textarea } from '@mantine/core'
 import { agente } from '../../services/api.js'
 // D-26: tono de voz del participante (medido en el navegador) y cuestionario final
 import CalibracionTono from './CalibracionTono.jsx'
@@ -349,14 +351,11 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
           <li>Si necesitas ayuda ahora: {contacto}.</li>
         </ul>
       </div>
-      <label className="check">
-        <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
-        <span>Entiendo el aviso y quiero conversar.</span>
-      </label>
+      <Checkbox my="md" checked={acepta} onChange={(e) => setAcepta(e.currentTarget.checked)} label="Entiendo el aviso y quiero conversar." />
       {/* D-26: frase hablada (tono medido en el dispositivo) y autorreporte antes de empezar */}
       {acepta && <CalibracionTono nombre={nombre} onCambio={setCalibracion} mostrarMedidas={ensayo} />}
       <div className="fila">
-        <button className="principal" disabled={!acepta || !calibracion} onClick={empezar}>Conversar con {nombre}</button>
+        <Button size="lg" disabled={!acepta || !calibracion} onClick={empezar} className="boton-ancho-movil">Conversar con {nombre}</Button>
       </div>
     </section>
   )
@@ -390,7 +389,7 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
         <div className="agente-crisis" role="alert">
           <strong>Busca apoyo ahora</strong>
           <p>{contacto}</p>
-          <p><a className="boton" href="tel:911">Llamar al 911</a> <a className="boton secundario" href="tel:171">Llamar al 171</a></p>
+          <Group gap="sm" mt="sm"><Button component="a" href="tel:911" color="red">Llamar al 911</Button><Button component="a" href="tel:171" variant="outline" color="red">Llamar al 171</Button></Group>
           <p className="nota">También puedes avisar a la persona que coordina esta sesión.</p>
         </div>
       )}
@@ -398,29 +397,29 @@ export default function AgenteApoyo({ sesionId, cliente: clienteExterno, ensayo 
       {!terminada && (
         <form className="agente-entrada" onSubmit={enviar}>
           <label htmlFor="agente-texto" className="solo-lector">Tu mensaje</label>
-          <textarea id="agente-texto" rows={2} maxLength={500} value={texto} placeholder="Escribe tu mensaje…"
+          <Textarea id="agente-texto" minRows={2} maxRows={6} maxLength={500} value={texto} placeholder="Escribe tu mensaje…"
             disabled={estado === 'escuchando'}
-            onChange={(e) => setTexto(e.target.value)}
+            onChange={(e) => setTexto(e.currentTarget.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) enviar(e) }} />
           <div className="fila">
             {tipoGrabacion() !== null && navigator.mediaDevices?.getUserMedia && (
-              <button type="button" className={estado === 'escuchando' ? 'grabando' : 'secundario'} onClick={grabar}
+<Button variant={estado === 'escuchando' ? 'filled' : 'light'} color={estado === 'escuchando' ? 'red' : undefined} onClick={grabar}
                 disabled={estado === 'pensando'} aria-pressed={estado === 'escuchando'}>
                 {estado === 'escuchando' ? 'Enviar audio' : 'Hablar'}
-              </button>
+              </Button>
             )}
-            <button type="submit" className="principal" disabled={!texto.trim() || estado === 'pensando' || estado === 'escuchando'}>Enviar</button>
+            <Button type="submit" disabled={!texto.trim() || estado === 'pensando' || estado === 'escuchando'}>Enviar</Button>
           </div>
         </form>
       )}
 
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <Alert color="red" variant="light" role="alert" mt="sm">{error}</Alert>}
 
       <div className="fila agente-pie">
-        <button type="button" className="enlace" onClick={alternarVoz} aria-pressed={!conVoz}>{conVoz ? 'Silenciar la voz' : 'Activar la voz'}</button>
+        <Button variant="subtle" size="sm" onClick={alternarVoz} aria-pressed={!conVoz}>{conVoz ? 'Silenciar la voz' : 'Activar la voz'}</Button>
         {restantes !== null && !terminada && <span className="nota">Quedan {restantes} mensajes</span>}
         {!terminada
-          ? <button type="button" className="secundario" onClick={terminar}>Terminar conversación</button>
+          ? <Button variant="default" onClick={terminar}>Terminar conversación</Button>
           : (crisis || !mensajes.some((m) => m.rol === 'yo')) && <p className="nota">Gracias por conversar. Ya puedes cerrar esta página.</p>}
       </div>
 

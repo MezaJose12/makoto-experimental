@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { Alert, Paper, Text, Textarea, Title } from '@mantine/core'
+import BarraAcciones from '../../ui/BarraAcciones.jsx'
 import { sesiones, telemetria, ApiError } from '../../services/api.js'
 import { Deslizador, Opciones } from './Escalas.jsx'
 import { irAPrimeraPendiente } from './formulario.js'
@@ -80,30 +82,31 @@ export default function EvaluacionVoz({ sesionId, pista, total, items, onEnviada
   }
 
   return (
-    <section className="tarjeta cuestionario" ref={formulario}>
-      <h1>¿Qué te pareció la {pista.etiqueta}?</h1>
-      <p className="nota">Responde pensando solo en la respuesta que acabas de escuchar. No hay respuestas correctas ni incorrectas.</p>
+    <>
+    <Paper p={{ base: 'lg', sm: 'xl' }} shadow="sm" className="cuestionario" ref={formulario}>
+      <Title order={1} mb={4}>¿Qué te pareció la {pista.etiqueta}?</Title>
+      <Text c="dimmed" mb="lg">Responde pensando solo en la respuesta que acabas de escuchar. No hay respuestas correctas ni incorrectas.</Text>
 
-      <h2>Empatía percibida</h2>
-      <p className="nota">Toca o arrastra cada barra según tu grado de acuerdo (0 a 100).</p>
+      <Title order={2} mt="lg" mb={4}>Empatía percibida</Title>
+      <Text c="dimmed" size="sm" mb="sm">Toca o arrastra cada barra según tu grado de acuerdo (0 a 100).</Text>
       {pets.map((i) => <Deslizador key={i.id} id={`it-${i.id}`} texto={i.texto} valor={valores[i.id]} onCambio={fijar(i.id)} marcar={marcar} />)}
 
-      <h2>La voz del asistente me pareció…</h2>
-      <p className="nota">1 = Nada · 7 = Totalmente</p>
+      <Title order={2} mt="xl" mb={4}>La voz del asistente me pareció…</Title>
+      <Text c="dimmed" size="sm" mb="sm">1 = Nada · 7 = Totalmente</Text>
       {calidez.map((i) => (
         <Opciones key={i.id} nombre={`it-${i.id}`} texto={i.texto} opciones={LIKERT_7} valor={valores[i.id]} onCambio={fijar(i.id)} compacto marcar={marcar}
           anclas={['Nada', 'Totalmente']} />
       ))}
 
       {/* D-17: intención de uso (Davis, 1989; Venkatesh et al., 2003, adaptados) */}
-      <h2>Si tuvieras estrés académico…</h2>
-      <p className="nota">1 = Totalmente en desacuerdo · 7 = Totalmente de acuerdo</p>
+      <Title order={2} mt="xl" mb={4}>Si tuvieras estrés académico…</Title>
+      <Text c="dimmed" size="sm" mb="sm">1 = Totalmente en desacuerdo · 7 = Totalmente de acuerdo</Text>
       {intencion.map((i) => (
         <Opciones key={i.id} nombre={`it-${i.id}`} texto={i.texto} opciones={LIKERT_7} valor={valores[i.id]} onCambio={fijar(i.id)} compacto marcar={marcar}
           anclas={['En desacuerdo', 'De acuerdo']} />
       ))}
 
-      <h2>Sobre la voz</h2>
+      <Title order={2} mt="xl" mb="sm">Sobre la voz</Title>
       <Opciones nombre="genero" texto="La voz que escuchaste era…" valor={chk.generoPercibido} onCambio={fijarChk('generoPercibido')} marcar={marcar}
         opciones={[['Femenina', 'Femenina'], ['Masculina', 'Masculina'], ['NoSabe', 'No sabría decir']]} />
       <Opciones nombre="tono" texto="Tono de la voz (1 = muy grave · 7 = muy agudo)" opciones={LIKERT_7} valor={chk.tono} onCambio={fijarChk('tono')} compacto marcar={marcar}
@@ -113,21 +116,16 @@ export default function EvaluacionVoz({ sesionId, pista, total, items, onEnviada
       <Opciones nombre="escucha" texto="¿Escuchaste el audio completo y con claridad?" valor={chk.escuchaCompleta} onCambio={fijarChk('escuchaCompleta')} marcar={marcar}
         opciones={[[true, 'Sí'], [false, 'No']]} />
 
-      <label className="item" htmlFor="comentario">Comentario sobre esta voz (opcional)
-        <textarea id="comentario" maxLength={1000} rows={3} value={comentario} onChange={(e) => setComentario(e.target.value)}
-          placeholder="¿Qué te transmitió? ¿Qué cambiarías?" />
-      </label>
-
-      {error && <p role="alert" className="error">{error}</p>}
-      {/* D-21: barra fija abajo con el contador de pendientes y el botón (visible sin bajar hasta el final) */}
-      <div className="acciones-fijas">
-        <span className="contador">
-          {faltan > 0 ? <>Faltan <strong>{faltan}</strong> de {deEstaVoz.length + 4}</> : <strong>Todo respondido ✓</strong>}
-        </span>
-        <button className="principal" onClick={enviar} disabled={enviando}>
-          {enviando ? 'Guardando…' : pista.indice >= total ? 'Ir a la comparación final' : 'Siguiente voz →'}
-        </button>
+      <div className="item">
+        <Textarea id="comentario" label={<>Comentario sobre esta voz <Text span c="dimmed" size="sm">(opcional)</Text></>} maxLength={1000}
+          value={comentario} onChange={(e) => setComentario(e.currentTarget.value)} placeholder="¿Qué te transmitió? ¿Qué cambiarías?" />
       </div>
-    </section>
+
+      {error && <Alert color="red" variant="light" role="alert" mt="md">{error}</Alert>}
+    </Paper>
+    {/* D-21/D-27: barra fija abajo con el contador de pendientes y el botón (visible sin bajar hasta el final) */}
+    <BarraAcciones estado={faltan > 0 ? `Faltan ${faltan} de ${deEstaVoz.length + 4}` : 'Todo respondido ✓'}
+      principal={{ texto: enviando ? 'Guardando…' : pista.indice >= total ? 'Ir a la comparación final' : 'Siguiente voz', onClick: enviar, cargando: enviando }} />
+    </>
   )
 }

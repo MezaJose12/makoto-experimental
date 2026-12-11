@@ -2,6 +2,7 @@
 // se envía) y el autorreporte «¿Cómo te sientes ahora?». Con eso el agente elige el estilo de su voz si a la
 // persona le tocó la condición «adaptada». Se puede seguir sin micrófono.
 import { useEffect, useRef, useState } from 'react'
+import { Button } from '@mantine/core'
 import { Opciones } from './Escalas.jsx'
 import { analizarGrabacion } from './vozTono.js'
 
@@ -75,21 +76,21 @@ export default function CalibracionTono({ nombre, onCambio, mostrarMedidas = fal
       {paso !== 'sin-micro' && (
         <div className="fila">
           {puedeGrabar && (
-            <button type="button" className={paso === 'grabando' ? 'grabando' : 'secundario'} onClick={grabar}
-              disabled={paso === 'analizando'} aria-pressed={paso === 'grabando'}>
+            <Button variant={paso === 'grabando' ? 'filled' : 'light'} color={paso === 'grabando' ? 'red' : undefined} onClick={grabar}
+              loading={paso === 'analizando'} aria-pressed={paso === 'grabando'}>
               {paso === 'grabando' ? `Listo, terminar (${segundos} s)` : paso === 'listo' ? 'Grabar de nuevo' : 'Hablar'}
-            </button>
+            </Button>
           )}
-          <button type="button" className="enlace" onClick={() => { detener(); setPaso('sin-micro'); setError(null) }}>
+          <Button variant="subtle" onClick={() => { detener(); setPaso('sin-micro'); setError(null) }}>
             Prefiero no usar el micrófono
-          </button>
+          </Button>
         </div>
       )}
       <p className="nota" role="status" aria-live="polite">
         {paso === 'grabando' && 'Te escucho… habla con naturalidad unos 5 a 10 segundos.'}
         {paso === 'analizando' && 'Midiendo el tono…'}
         {paso === 'listo' && 'Listo ✓'}
-        {paso === 'sin-micro' && <>Sin micrófono. <button type="button" className="enlace" onClick={() => setPaso('inicio')}>Usar el micrófono</button></>}
+        {paso === 'sin-micro' && <>Sin micrófono. <Button variant="subtle" size="compact-sm" onClick={() => setPaso('inicio')}>Usar el micrófono</Button></>}
       </p>
       {mostrarMedidas && resultado?.medidas && (
         <p className="nota">Ensayo · tono detectado: <strong>{resultado.tono}</strong> (puntaje {resultado.puntaje ?? '—'}) ·

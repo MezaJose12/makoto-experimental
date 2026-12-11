@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { Alert, Paper, Text, TextInput, Title } from '@mantine/core'
+import BarraAcciones from '../../ui/BarraAcciones.jsx'
 import { sesiones, ApiError } from '../../services/api.js'
 import { Opciones } from './Escalas.jsx'
 import { irAPrimeraPendiente } from './formulario.js'
@@ -58,21 +60,22 @@ export default function PerfilParticipante({ sesionId, items, onGuardado }) {
 
   const claseEdad = `item ${edadValida ? 'respondido' : marcar ? 'pendiente' : ''}`
   return (
-    <section className="tarjeta cuestionario" ref={formulario}>
-      <h1>Sobre ti</h1>
-      <p className="nota">Datos anónimos, solo para el análisis estadístico. No te pedimos nombre, correo ni cédula.</p>
+    <>
+    <Paper p={{ base: 'lg', sm: 'xl' }} shadow="sm" className="cuestionario" ref={formulario}>
+      <Title order={1} mb={4}>Sobre ti</Title>
+      <Text c="dimmed" mb="lg">Datos anónimos, solo para el análisis estadístico. No te pedimos nombre, correo ni cédula.</Text>
 
-      <label className={claseEdad} htmlFor="edad" data-pendiente={!edadValida || undefined}>Edad
-        <input id="edad" type="number" inputMode="numeric" min="18" max="99" value={edad} onChange={(e) => setEdad(e.target.value)}
-          className="corto" aria-describedby="edad-ayuda" aria-invalid={marcar && !edadValida ? true : undefined} />
-        <span id="edad-ayuda" className="nota">Entre 18 y 99 años</span>
-      </label>
+      <div className={claseEdad} data-pendiente={!edadValida || undefined}>
+        <TextInput id="edad" label="Edad" description="Entre 18 y 99 años" type="number" inputMode="numeric" min={18} max={99}
+          value={edad} onChange={(e) => setEdad(e.currentTarget.value)} w={180}
+          error={marcar && !edadValida ? 'Escribe tu edad (18 a 99)' : null} />
+      </div>
       <Opciones nombre="sexo" texto="Sexo" valor={sexo} onCambio={setSexo} marcar={marcar}
         opciones={[['Femenino', 'Femenino'], ['Masculino', 'Masculino'], ['PrefieroNoDecir', 'Prefiero no decir']]} />
-      <label className="item" htmlFor="carrera">Carrera <span className="nota">(opcional)</span>
-        <input id="carrera" className="texto" maxLength={80} value={carrera} onChange={(e) => setCarrera(e.target.value)}
-          placeholder="Ej.: Ingeniería en Tecnologías de la Información" autoComplete="off" />
-      </label>
+      <div className="item">
+        <TextInput id="carrera" label={<>Carrera <Text span c="dimmed" size="sm">(opcional)</Text></>} maxLength={80} value={carrera}
+          onChange={(e) => setCarrera(e.currentTarget.value)} placeholder="Ej.: Ingeniería en Tecnologías de la Información" autoComplete="off" />
+      </div>
       <fieldset className="item">
         <legend>Semestre <span className="nota">(opcional)</span></legend>
         <div className="opciones numeros">
@@ -86,18 +89,18 @@ export default function PerfilParticipante({ sesionId, items, onGuardado }) {
       <Opciones nombre="exp" texto="¿Con qué frecuencia usas asistentes de voz (Siri, Alexa, Google)?" valor={experiencia} onCambio={setExperiencia} marcar={marcar}
         opciones={[[1, 'Nunca'], [2, 'Rara vez'], [3, 'A veces'], [4, 'A menudo'], [5, 'A diario']]} />
 
-      <h2>Cómo te has sentido</h2>
-      <p className="nota">En el <strong>último mes</strong>, ¿con qué frecuencia…</p>
+      <Title order={2} mt="xl" mb={4}>Cómo te has sentido</Title>
+      <Text c="dimmed" mb="sm">En el <strong>último mes</strong>, ¿con qué frecuencia…</Text>
       {pss.map((i) => (
         <Opciones key={i.id} nombre={`pss-${i.id}`} texto={i.texto} opciones={PSS_OPCIONES} valor={estres[i.id]} marcar={marcar}
           onCambio={(v) => setEstres((x) => ({ ...x, [i.id]: v }))} />
       ))}
 
-      {error && <p role="alert" className="error">{error}</p>}
-      <div className="acciones-fijas">
-        <span className="contador">{faltan > 0 ? <>Faltan <strong>{faltan}</strong> de {total}</> : <strong>Todo respondido ✓</strong>}</span>
-        <button className="principal" onClick={enviar} disabled={enviando}>{enviando ? 'Guardando…' : 'Continuar →'}</button>
-      </div>
-    </section>
+      {error && <Alert color="red" variant="light" role="alert" mt="md">{error}</Alert>}
+    </Paper>
+    {/* D-27: barra fija con el contador de pendientes y el botón */}
+    <BarraAcciones estado={faltan > 0 ? `Faltan ${faltan} de ${total}` : 'Todo respondido ✓'}
+      principal={{ texto: enviando ? 'Guardando…' : 'Continuar', onClick: enviar, cargando: enviando }} />
+    </>
   )
 }

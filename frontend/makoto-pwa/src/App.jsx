@@ -1,36 +1,53 @@
-import { Route, Routes } from 'react-router-dom'
+import { lazy, Suspense } from 'react'
+import { Link, Route, Routes, useLocation } from 'react-router-dom'
+import { Button, Group, Loader, Paper, Text, Title } from '@mantine/core'
+// D-27: ayuda del participante en la cabecera
+import AyudaEstudio from './ui/AyudaEstudio.jsx'
 import BienvenidaView from './modules/experimento/BienvenidaView.jsx'
 import ExperimentoView from './modules/experimento/ExperimentoView.jsx'
 import TestView from './modules/test/TestView.jsx'
-import DashboardView from './modules/dashboard/DashboardView.jsx'
-import VozDesdeAudioView from './modules/dashboard/VozDesdeAudioView.jsx'
-import PanelAdmin from './modules/dashboard/PanelAdmin.jsx'
-import CuentaView from './modules/dashboard/CuentaView.jsx'
-import VocesView from './modules/dashboard/VocesView.jsx'
-import VocesPersonalizadasView from './modules/dashboard/VocesPersonalizadasView.jsx'
-import EstudioView from './modules/dashboard/EstudioView.jsx'
-import GenerarVozView from './modules/dashboard/GenerarVozView.jsx'
-import AgenteView from './modules/dashboard/AgenteView.jsx'   // D-25
+const DashboardView = lazy(() => import('./modules/dashboard/DashboardView.jsx'))
+const VozDesdeAudioView = lazy(() => import('./modules/dashboard/VozDesdeAudioView.jsx'))
+// D-27: el panel se carga aparte (el participante no descarga su código)
+const PanelAdmin = lazy(() => import('./modules/dashboard/PanelAdmin.jsx'))
+const CuentaView = lazy(() => import('./modules/dashboard/CuentaView.jsx'))
+const VocesView = lazy(() => import('./modules/dashboard/VocesView.jsx'))
+const VocesPersonalizadasView = lazy(() => import('./modules/dashboard/VocesPersonalizadasView.jsx'))
+const EstudioView = lazy(() => import('./modules/dashboard/EstudioView.jsx'))
+const GenerarVozView = lazy(() => import('./modules/dashboard/GenerarVozView.jsx'))
+const AgenteView = lazy(() => import('./modules/dashboard/AgenteView.jsx'))
 
 export default function App() {
+  const { pathname } = useLocation()
+  const enPanel = pathname.startsWith('/admin')
   return (
     <>
       {/* D-21: enlace para saltar al contenido (teclado y lectores de pantalla) */}
       <a className="saltar" href="#contenido">Saltar al contenido</a>
       {/* T2-07: el participante no ve enlaces al Test ni al Dashboard (Figma P1–P6). El panel se abre en /admin. */}
-      <header className="barra">
-        <strong className="marca">Makoto</strong>
-        {/* D-21: subtítulo neutro; no anticipa qué se mide (empatía) para no sesgar las respuestas */}
-        <span className="nota">Estudio académico · ESPE</span>
+      {/* D-27: cabecera fija con marca, subtítulo neutro (D-21: no anticipa qué se mide) y ayuda */}
+      <header className="cabecera">
+        <Group justify="space-between" wrap="nowrap" className="cabecera-interior">
+          <Group gap="sm" wrap="nowrap">
+            <span className="marca-logo" aria-hidden="true" />
+            <div>
+              <Text fw={800} size="lg" lh={1.1} className="marca-nombre">Makoto</Text>
+              <Text size="xs" c="dimmed" lh={1.2}>{enPanel ? 'Panel de investigación' : 'Estudio académico · ESPE'}</Text>
+            </div>
+          </Group>
+          {!enPanel && <AyudaEstudio />}
+        </Group>
       </header>
       <main className="contenido" id="contenido" tabIndex={-1}>
+        <Suspense fallback={<Group justify="center" p="xl"><Loader aria-label="Cargando" /></Group>}>
         <Routes>
           {/* D-17: la raíz presenta el estudio; el flujo del participante está en /estudio (conserva ?codigo=) */}
           <Route path="/" element={<BienvenidaView />} />
           <Route path="/estudio" element={<ExperimentoView />} />
           <Route path="/test" element={<TestView />} />
           {/* T2-20: todas las rutas del panel exigen sesión (A0 · login con JWT) */}
-          <Route path="/admin" element={<PanelAdmin />}>
+          {/* D-27: el panel conserva sus estilos (.legado) hasta su rediseño; el participante usa Mantine */}
+          <Route path="/admin" element={<div className="legado"><PanelAdmin /></div>}>
             <Route index element={<DashboardView />} />
             {/* D-16: pantalla A2 · voces del experimento (subir, activar, ordenar) */}
             <Route path="voces" element={<VocesView />} />
@@ -49,9 +66,13 @@ export default function App() {
           </Route>
           {/* D-21: página 404 con salida (heurística: ayudar a recuperarse) */}
           <Route path="*" element={
-            <section className="tarjeta vacio"><h1>Página no encontrada</h1>
-              <p className="nota">Revisa el enlace que te entregaron o vuelve al inicio.</p><a className="boton" href="/">Ir al inicio</a></section>} />
+            <Paper p="xl" maw={560} mx="auto" ta="center" shadow="sm">
+              <Title order={1} mb="xs">Página no encontrada</Title>
+              <Text c="dimmed" mb="lg">Revisa el enlace que te entregaron o vuelve al inicio.</Text>
+              <Button component={Link} to="/" size="lg">Ir al inicio</Button>
+            </Paper>} />
         </Routes>
+        </Suspense>
       </main>
     </>
   )

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Alert, Button, Checkbox, Code, Group, Modal, Paper, Stack, Text, ThemeIcon, Title } from '@mantine/core'
+// D-27: rediseño con Mantine: etapas, barra de navegación fija abajo y diálogos accesibles
+import EtapasEstudio from '../../ui/EtapasEstudio.jsx'
+import BarraAcciones from '../../ui/BarraAcciones.jsx'
+import { IconoCheck, IconoPlay, IconoSalir } from '../../ui/Iconos.jsx'
 import { sesiones, telemetria, urlApi, ApiError } from '../../services/api.js'
 // D-07: texto definitivo del consentimiento y su versión
 import { CONSENTIMIENTO, VERSION_CONSENTIMIENTO } from './consentimiento.js'
@@ -43,46 +49,23 @@ function tonoDePrueba() {
 }
 
 const Burbuja = ({ quien, estudiante, children }) => (
-  <div className="mensaje">
+  <div className={estudiante ? 'mensaje mensaje-estudiante' : 'mensaje'}>
     <span className="quien">{quien}</span>
     <div className={estudiante ? 'burbuja estudiante' : 'burbuja'}>{children}</div>
   </div>
 )
 
-// T2-07: barra de avance (una franja por voz: hecha, actual, pendiente)
-// D-21: es una barra de progreso real para los lectores de pantalla (antes, aria-label en un div sin rol)
-function Progreso({ pistas, actual, evaluando }) {
-  const hechas = actual - 1 + (evaluando ? 0.5 : 0)
-  return (
-    <div className="progreso" role="progressbar" aria-label="Voces" aria-valuemin={0} aria-valuemax={pistas.length}
-      aria-valuenow={hechas} aria-valuetext={`Voz ${actual} de ${pistas.length}, ${evaluando ? 'cuestionario' : 'escucha'}`}>
-      {pistas.map((p) => (
-        <span key={p.indice} className={p.indice < actual || (p.indice === actual && evaluando) ? 'hecho' : p.indice === actual ? 'actual' : ''} />
-      ))}
-    </div>
-  )
-}
-
-// D-21 · Etapas del estudio siempre visibles (heurística de Nielsen: visibilidad del estado del sistema)
-const ETAPAS = ['Consentimiento', 'Sobre ti', 'Voces', 'Comparación']
-function Etapas({ actual, avance }) {
-  return (
-    <nav aria-label="Etapas del estudio">
-      <ol className="etapas">
-        {ETAPAS.map((e, i) => (
-          <li key={e} className={i < actual ? 'hecha' : i === actual ? 'actual' : ''} aria-current={i === actual ? 'step' : undefined}
-            style={i === actual && avance != null ? { '--avance': `${Math.round(avance * 100)}%` } : undefined}>
-            <span>{i + 1}. {e}</span>
-          </li>
-        ))}
-      </ol>
-    </nav>
-  )
-}
 const ETAPA_DE = { consentimiento: 0, perfil: 1, preparacion: 2, escucha: 2, evaluacion: 2, fin: 3, gracias: 4, expirada: 4, salida: 4 }
 const TITULO_DE = { consentimiento: 'Consentimiento', perfil: 'Sobre ti', preparacion: 'Prueba de audio', escucha: 'Escucha', evaluacion: 'Cuestionario', fin: 'Comparación final', gracias: 'Gracias', expirada: 'Sesión cerrada', salida: 'Saliste del estudio' }
 
-const MensajeError = ({ texto }) => texto ? <p role="alert" className="error">{texto}</p> : null
+// D-27: errores con Alert de Mantine (ícono + texto, no solo color)
+const Apoyo = () => (
+  <Alert variant="light" color="pino" title="Si el estrés académico te está afectando" mt="lg" ta="left">
+    El área de Bienestar Estudiantil de tu universidad puede escucharte y orientarte.
+  </Alert>
+)
+
+const MensajeError = ({ texto }) => texto ? <Alert color="red" variant="light" role="alert" title="Algo salió mal">{texto}</Alert> : null
 
 // T2-07 · Flujo del participante (Figma P1–P3; P4–P6 llegan con T2-08):
 // consentimiento → perfil anónimo (D-17) → prueba de audio y situación → [escucha de la voz k → evaluación de la voz k] × n → fin
@@ -98,7 +81,9 @@ export default function ExperimentoView() {
   const [ocupado, setOcupado] = useState(false)
   const [items, setItems] = useState(null)      // T2-08: ítems del Test (D-17: + intención, control y PSS-4)
   const [codigo, setCodigo] = useState(null)    // T2-08: código anónimo que se muestra al final (P6)
-  const dialogoSalir = useRef(null)              // D-22: confirmación de «Salir del estudio»
+  const [confirmarSalida, setConfirmarSalida] = useState(false)   // D-22: confirmación de «Salir del estudio»
+  const navegar = useNavigate()
+  const { search } = useLocation()
 
   // D-22: cualquier respuesta «Sesión cerrada» del servidor lleva a la pantalla que lo explica
   useEffect(() => {
@@ -182,7 +167,7 @@ export default function ExperimentoView() {
 
   // D-22: salir del estudio cuando el participante quiera (consentimiento: «puedes detenerte en cualquier momento»)
   async function salir() {
-    dialogoSalir.current?.close()
+    setConfirmarSalida(false)
     if (sesion) await sesiones.abandonar(sesion.sesionId).catch(() => { /* sin red: la reserva vence sola en 30 min */ })
     olvidarSesion()
     setPaso('salida')
@@ -204,175 +189,171 @@ export default function ExperimentoView() {
   const total = sesion?.pistas.length ?? 0
   const pista = sesion?.pistas[actual - 1]
 
-  if (paso === 'cargando') return <p className="nota centro" role="status">Cargando…</p>
+  if (paso === 'cargando') return <Text ta="center" c="dimmed" role="status">Cargando…</Text>
 
-  // D-21: las etapas encabezan cada pantalla del estudio
+  // D-21/D-27: etapas, aviso de prueba y «Salir del estudio» quedan fijos arriba al desplazarse
   const enCurso = sesion && ['perfil', 'preparacion', 'escucha', 'evaluacion', 'fin'].includes(paso)
   const etapas = (
-    // D-24: las etapas, el aviso de prueba y «Salir del estudio» quedan fijos arriba al desplazarse
     <div className="cabecera-estudio">
       {/* D-22: aviso visible en las sesiones de prueba (demo, piloto): no cuentan en los resultados */}
-      {sesion?.esPrueba && enCurso && <p className="aviso-prueba" role="note">Sesión de prueba · estas respuestas no cuentan en el estudio</p>}
-      <div className="cabecera-fila">
-      <Etapas actual={ETAPA_DE[paso]} avance={paso === 'escucha' || paso === 'evaluacion' ? (actual - 1 + (paso === 'evaluacion' ? 0.5 : 0)) / total : null} />
-      {enCurso && (
-        <div className="salir">
-          <button type="button" className="enlace" onClick={() => dialogoSalir.current?.showModal()}>Salir del estudio</button>
-          {/* D-22: <dialog> nativo: atrapa el foco, se cierra con Esc y lo anuncian los lectores de pantalla */}
-          <dialog ref={dialogoSalir} className="dialogo" aria-labelledby="salir-titulo">
-            <h2 id="salir-titulo">¿Quieres salir del estudio?</h2>
-            <p>Tus respuestas no se incluirán en los resultados y no podrás continuar después. No pasa nada: participar es voluntario.</p>
-            <div className="fila">
-              <button type="button" className="secundario" autoFocus onClick={() => dialogoSalir.current?.close()}>Seguir participando</button>
-              <button type="button" className="peligro" onClick={salir}>Sí, salir</button>
-            </div>
-          </dialog>
-        </div>
-      )}
-      </div>
+      {sesion?.esPrueba && enCurso && <Text className="aviso-prueba" role="note" size="sm" fw={600}>Sesión de prueba · estas respuestas no cuentan en el estudio</Text>}
+      <Group justify="space-between" align="center" wrap="nowrap" gap="sm" className="cabecera-estudio-fila">
+        <EtapasEstudio actual={ETAPA_DE[paso]}
+          voces={paso === 'escucha' || paso === 'evaluacion' ? { total, actual, evaluando: paso === 'evaluacion' } : null} />
+        {enCurso && (
+          <Button variant="subtle" color="red" size="sm" leftSection={<IconoSalir size={18} />} onClick={() => setConfirmarSalida(true)}>
+            Salir<span className="solo-escritorio">&nbsp;del estudio</span>
+          </Button>
+        )}
+      </Group>
+      {/* D-22/D-27: diálogo accesible (atrapa el foco, Esc lo cierra); la opción segura tiene el foco */}
+      <Modal opened={confirmarSalida} onClose={() => setConfirmarSalida(false)} title={<Text fw={700} size="lg">¿Quieres salir del estudio?</Text>}>
+        <Text mb="lg">Tus respuestas no se incluirán en los resultados y no podrás continuar después. No pasa nada: participar es voluntario.</Text>
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" data-autofocus onClick={() => setConfirmarSalida(false)}>Seguir participando</Button>
+          <Button color="red" onClick={salir}>Sí, salir</Button>
+        </Group>
+      </Modal>
     </div>
   )
 
   // ── D-22 · Sesión cerrada por inactividad o salida voluntaria ──
   if (paso === 'expirada' || paso === 'salida') return (
-    <div className="pila">
-      <section className="tarjeta centro">
-        <h1>{paso === 'salida' ? 'Saliste del estudio' : 'Tu sesión se cerró'}</h1>
-        <p className="nota">{paso === 'salida'
+    <Stack className="pantalla">
+      <Paper p={{ base: 'lg', sm: 'xl' }} shadow="sm" ta="center">
+        <Title order={1} mb="sm">{paso === 'salida' ? 'Saliste del estudio' : 'Tu sesión se cerró'}</Title>
+        <Text c="dimmed" mb="lg">{paso === 'salida'
           ? 'Gracias por tu tiempo. Tus respuestas no se incluirán en los resultados.'
-          : 'Pasó demasiado tiempo sin actividad y, para proteger el estudio, la sesión se cerró. Tus respuestas anteriores no se incluirán.'}</p>
-        {paso === 'expirada' && <button className="principal" onClick={() => { setSesion(null); setAcepta(false); setOye(false); setPaso('consentimiento') }}>Empezar de nuevo</button>}
-        <div className="apoyo">
-          <strong>Si el estrés académico te está afectando</strong>
-          <p className="nota ayuda">El área de Bienestar Estudiantil de tu universidad puede escucharte y orientarte.</p>
-        </div>
-      </section>
-    </div>
+          : 'Pasó demasiado tiempo sin actividad y, para proteger el estudio, la sesión se cerró. Tus respuestas anteriores no se incluirán.'}</Text>
+        {paso === 'expirada' && <Button size="lg" onClick={() => { setSesion(null); setAcepta(false); setOye(false); setPaso('consentimiento') }}>Empezar de nuevo</Button>}
+        <Apoyo />
+      </Paper>
+    </Stack>
   )
 
   // ── P1 · Consentimiento ──
   if (paso === 'consentimiento') return (
-    <div className="pila">
+    <Stack className="pantalla">
       {etapas}
-      <section className="tarjeta consentimiento">
+      <Paper p={{ base: 'lg', sm: 'xl' }} shadow="sm" className="consentimiento">
         {/* D-21: el título largo del proyecto queda como antetítulo pequeño; el encabezado de la pantalla es el consentimiento */}
-        <p className="sobre">Universidad de las Fuerzas Armadas ESPE</p>
-        <h1>{CONSENTIMIENTO.titulo}</h1>
-        <p className="nota">Efecto del género y la frecuencia vocal en la empatía percibida de un chatbot de apoyo emocional estudiantil · Ingeniería en Tecnologías de la Información</p>
+        <Text size="sm" fw={600} c="pino.8" mb={6}>Universidad de las Fuerzas Armadas ESPE</Text>
+        <Title order={1} mb="xs">{CONSENTIMIENTO.titulo}</Title>
+        <Text size="sm" c="dimmed" mb="lg">Efecto del género y la frecuencia vocal en la empatía percibida de un chatbot de apoyo emocional estudiantil · Ingeniería en Tecnologías de la Información</Text>
         {/* D-07: qué hará, que es voluntario, que sus datos son anónimos y solo se usan estadísticamente */}
-        {CONSENTIMIENTO.secciones.map((s) => (
-          <div key={s.titulo}><h2>{s.titulo}</h2><p>{s.texto}</p></div>
-        ))}
-        <div className="aceptar">
-          <label className="check">
-            <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
-            <span>{CONSENTIMIENTO.aceptacion}</span>
-          </label>
-          <button className="principal" disabled={!acepta || ocupado} onClick={aceptar} aria-describedby={acepta ? undefined : 'falta-aceptar'}>
-            {ocupado ? 'Conectando…' : 'Aceptar y comenzar'}
-          </button>
-          {!acepta && <p id="falta-aceptar" className="nota ayuda">Marca la casilla para continuar.</p>}
-        </div>
+        <Stack gap="md" className="consentimiento-texto">
+          {CONSENTIMIENTO.secciones.map((s) => (
+            <div key={s.titulo}><Title order={2} size="h3" mb={4}>{s.titulo}</Title><Text>{s.texto}</Text></div>
+          ))}
+        </Stack>
+        <Paper withBorder={false} bg="pino.0" p="md" mt="xl" radius="md">
+          <Checkbox checked={acepta} onChange={(e) => setAcepta(e.currentTarget.checked)} label={CONSENTIMIENTO.aceptacion} size="md" />
+        </Paper>
         <MensajeError texto={error} />
-      </section>
-    </div>
+      </Paper>
+      {/* D-27: se puede volver al inicio mientras no se ha empezado */}
+      <BarraAcciones atras={{ texto: 'Inicio', onClick: () => navegar(`/${search}`) }}
+        estado={acepta ? null : 'Marca la casilla para continuar'}
+        principal={{ texto: ocupado ? 'Conectando…' : 'Aceptar y comenzar', onClick: aceptar, disabled: !acepta, cargando: ocupado }} />
+    </Stack>
   )
 
   // ── D-17 · Perfil anónimo al inicio ──
   if (paso === 'perfil') return (
-    <div className="pila">
+    <Stack className="pantalla">
       {etapas}
       {items
         ? <PerfilParticipante sesionId={sesion.sesionId} items={items} onGuardado={() => setPaso('preparacion')} />
-        : <p className="nota centro" role="status">Cargando…</p>}
+        : <Text ta="center" c="dimmed" role="status">Cargando…</Text>}
       <MensajeError texto={error} />
-    </div>
+    </Stack>
   )
 
   // ── P2 · Prueba de audio y situación ──
   if (paso === 'preparacion') return (
-    <div className="pila">
+    <Stack className="pantalla">
       {etapas}
-      <section className="tarjeta">
-        <h1>Antes de empezar</h1>
-        <h2>1. Prueba tu audio</h2>
-        <p className="nota">Ponte audífonos o sube el volumen. Reproduce el sonido de prueba y confirma que lo escuchas con claridad.</p>
-        <div className="fila">
-          <button className="secundario" onClick={tonoDePrueba}><span aria-hidden="true">▶</span> Reproducir sonido de prueba</button>
-          <label className="check"><input type="checkbox" checked={oye} onChange={(e) => setOye(e.target.checked)} /> Lo escucho con claridad</label>
-        </div>
-        <h2>2. La situación</h2>
-        <p className="nota">Imagina que eres un estudiante y escribes este mensaje al asistente de apoyo. Luego escucharás {total} respuestas, cada una con una voz distinta. El contenido es el mismo: fíjate en cómo te hace sentir cada voz.</p>
-        <Burbuja quien="Tú" estudiante>{ESCENARIO}</Burbuja>
-        <button className="principal" disabled={!oye} onClick={() => setPaso('escucha')} aria-describedby={oye ? undefined : 'falta-oye'}>Escuchar la primera voz →</button>
-        {!oye && <p id="falta-oye" className="nota ayuda">Primero confirma que escuchas el sonido de prueba.</p>}
-      </section>
-    </div>
+      <Paper p={{ base: 'lg', sm: 'xl' }} shadow="sm">
+        <Title order={1} mb="lg">Antes de empezar</Title>
+        <Stack gap="xl">
+          <div className="paso-numerado">
+            <span className="paso-numero" aria-hidden="true">1</span>
+            <div>
+              <Title order={2} mb={4}>Prueba tu audio</Title>
+              <Text c="dimmed" mb="md">Ponte audífonos o sube el volumen. Reproduce el sonido de prueba y confirma que lo escuchas con claridad.</Text>
+              <Group gap="md">
+                <Button variant="light" leftSection={<IconoPlay size={18} />} onClick={tonoDePrueba}>Reproducir sonido de prueba</Button>
+                <Checkbox checked={oye} onChange={(e) => setOye(e.currentTarget.checked)} label="Lo escucho con claridad" />
+              </Group>
+            </div>
+          </div>
+          <div className="paso-numerado">
+            <span className="paso-numero" aria-hidden="true">2</span>
+            <div>
+              <Title order={2} mb={4}>La situación</Title>
+              <Text c="dimmed" mb="md">Imagina que eres un estudiante y escribes este mensaje al asistente de apoyo. Luego escucharás {total} respuestas, cada una con una voz distinta. El contenido es el mismo: fíjate en cómo te hace sentir cada voz.</Text>
+              <Burbuja quien="Tú" estudiante>{ESCENARIO}</Burbuja>
+            </div>
+          </div>
+        </Stack>
+      </Paper>
+      <BarraAcciones estado={oye ? `${total} voces por escuchar` : 'Primero confirma que escuchas el sonido'}
+        principal={{ texto: 'Escuchar la primera voz', onClick: () => setPaso('escucha'), disabled: !oye }} />
+    </Stack>
   )
 
   // ── P3 · Escucha de la voz k ──
   if (paso === 'escucha') return (
-    <div className="pila">
+    <Stack className="pantalla">
       {etapas}
-      <section className="tarjeta">
-        <div className="voz-encabezado">
-          <h1>{pista.etiqueta} <span className="nota">de {total}</span></h1>
-        </div>
-        <Progreso pistas={sesion.pistas} actual={actual} evaluando={false} />
+      <Paper p={{ base: 'lg', sm: 'xl' }} shadow="sm">
+        <Title order={1} mb="lg">{pista.etiqueta} <Text span c="dimmed" fw={500} inherit>de {total}</Text></Title>
         <Burbuja quien="Tú" estudiante>{ESCENARIO}</Burbuja>
         <Burbuja quien={`Asistente · ${pista.etiqueta}`}>
           <ReproductorBloqueado key={pista.audioUrl} src={urlApi(pista.audioUrl)} onTerminado={alTerminarAudio}
             onEvento={alEventoAudio} />
         </Burbuja>
-        <div className="fila">
-          <button id="evaluar-voz" className="principal" disabled={!terminada} onClick={() => setPaso('evaluacion')} aria-describedby={terminada ? undefined : 'falta-audio'}>
-            Evaluar esta voz →
-          </button>
-          {!terminada && <span id="falta-audio" className="nota">Se activa al terminar el audio</span>}
-        </div>
         <MensajeError texto={error} />
-      </section>
-    </div>
+      </Paper>
+      <BarraAcciones estado={terminada ? 'Audio completo' : 'Se activa al terminar el audio'}
+        principal={{ id: 'evaluar-voz', texto: 'Evaluar esta voz', onClick: () => setPaso('evaluacion'), disabled: !terminada }} />
+    </Stack>
   )
 
   // ── P4 · Evaluación de la voz k (T2-08) ──
   if (paso === 'evaluacion') return (
-    <div className="pila">
+    <Stack className="pantalla">
       {etapas}
-      <Progreso pistas={sesion.pistas} actual={actual} evaluando />
       {items
         ? <EvaluacionVoz key={actual} sesionId={sesion.sesionId} pista={pista} total={total} items={items} onEnviada={siguiente}
             conControl={actual === sesion.pistaControlAtencion} />
-        : <p className="nota centro" role="status">Cargando el cuestionario…</p>}
+        : <Text ta="center" c="dimmed" role="status">Cargando el cuestionario…</Text>}
       <MensajeError texto={error} />
-    </div>
+    </Stack>
   )
 
   // ── P5 · Comparación final y pregunta abierta (T2-08, D-17) ──
   if (paso === 'fin') return (
-    <div className="pila">
+    <Stack className="pantalla">
       {etapas}
       <ComparacionFinal sesionId={sesion.sesionId} pistas={sesion.pistas}
         onTerminada={(c) => { olvidarSesion(); setCodigo(c); setPaso('gracias') }} />
-    </div>
+    </Stack>
   )
 
   // ── P6 · Gracias (T2-08) ──
   return (
-    <div className="pila">
-      {etapas}
-      <section className="tarjeta centro">
-        <h1>¡Gracias por participar!</h1>
-        <p className="nota">Tus respuestas se guardaron de forma anónima. Tu código de participación es:</p>
-        <p className="codigo">{codigo}</p>
-        <p className="nota">Ya puedes cerrar esta página.</p>
-        <div className="apoyo">
-          <strong>Si el estrés académico te está afectando</strong>
-          <p className="nota ayuda">El área de Bienestar Estudiantil de tu universidad puede escucharte y orientarte.</p>
-        </div>
-      </section>
+    <Stack className="pantalla">
+      <Paper p={{ base: 'lg', sm: 'xl' }} shadow="sm" ta="center">
+        <ThemeIcon size={56} radius="xl" mb="md" aria-hidden="true"><IconoCheck size={30} strokeWidth={2.5} /></ThemeIcon>
+        <Title order={1} mb="xs">¡Gracias por participar!</Title>
+        <Text c="dimmed">Tus respuestas se guardaron de forma anónima. Tu código de participación es:</Text>
+        <Code block className="codigo-participante" my="md">{codigo}</Code>
+        <Text c="dimmed" size="sm">Ya puedes cerrar esta página.</Text>
+        <Apoyo />
+      </Paper>
       {/* D-25: el agente solo aparece si el servidor lo ofrece; la sesión sigue en memoria aunque ya se olvidó de sessionStorage */}
       {sesion?.sesionId && <AgenteApoyo sesionId={sesion.sesionId} />}
-    </div>
+    </Stack>
   )
 }

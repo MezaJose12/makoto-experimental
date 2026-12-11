@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { ActionIcon, Alert, Group, Progress, Text } from '@mantine/core'
+import { IconoCandado, IconoCheck, IconoPausa, IconoPlay } from '../../ui/Iconos.jsx'
 
 // T2-07 · Reproductor bloqueado (Figma P3). Garantiza que cada voz se escuche completa y a velocidad normal:
 //  · sin controles nativos (no hay barra para adelantar ni menú de velocidad);
@@ -102,19 +104,21 @@ export default function ReproductorBloqueado({ src, onTerminado, onEvento }) {
   return (
     <div className="reproductor">
       <audio ref={audio} src={src} preload="auto" controlsList="nodownload noplaybackrate" disableRemotePlayback {...eventos} />
-      <div className="controles">
-        <button type="button" className="redondo" onClick={alternar} disabled={estado === 'terminado' || estado === 'error'}
+      {/* D-27: botón grande (56 px) y barra de avance de Mantine; el estado también se dice con texto */}
+      <Group gap="md" wrap="nowrap" className="controles">
+        <ActionIcon size={56} radius="xl" onClick={alternar} disabled={estado === 'terminado' || estado === 'error'}
+          variant={estado === 'terminado' ? 'light' : 'filled'}
           aria-label={estado === 'terminado' ? 'Audio terminado' : sonando ? 'Pausar' : 'Reproducir'}>
-          <span aria-hidden="true">{estado === 'terminado' ? '✓' : sonando ? '❚❚' : '▶'}</span>
-        </button>
-        <div className="avance" role="progressbar" aria-label="Avance del audio" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(avance)}>
-          <div style={{ width: `${avance}%` }} />
-        </div>
-        <span className="nota tiempo">{formato(tiempo.actual)} / {formato(tiempo.total)}</span>
-      </div>
+          {estado === 'terminado' ? <IconoCheck size={26} /> : sonando ? <IconoPausa size={24} /> : <IconoPlay size={26} />}
+        </ActionIcon>
+        <Progress value={avance} size="lg" radius="xl" className="avance" aria-label="Avance del audio" style={{ flex: 1 }} />
+        <Text size="sm" c="dimmed" className="tiempo">{formato(tiempo.actual)} / {formato(tiempo.total)}</Text>
+      </Group>
       {estado === 'error'
-        ? <p role="alert" className="error">No se pudo reproducir el audio. Revise la conexión y recargue la página.</p>
-        : <p className="nota"><span aria-hidden="true">🔒 </span>{estado === 'terminado' ? 'Audio completo. Ya puedes evaluar esta voz.' : 'No se puede adelantar ni cambiar la velocidad. Escucha hasta el final para continuar.'}</p>}
+        ? <Alert color="red" variant="light" role="alert" mt="sm">No se pudo reproducir el audio. Revisa la conexión y recarga la página.</Alert>
+        : <Group gap={6} mt="sm" wrap="nowrap" c="dimmed"><IconoCandado size={16} /><Text size="sm" c="dimmed">{estado === 'terminado'
+            ? 'Audio completo. Ya puedes evaluar esta voz.'
+            : 'No se puede adelantar ni cambiar la velocidad. Escucha hasta el final para continuar.'}</Text></Group>}
     </div>
   )
 }

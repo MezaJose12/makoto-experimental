@@ -270,6 +270,24 @@ py -3.12 -m venv .venv-analisis
 
 Para ensayar sin datos: `python tools/analisis/datos_sinteticos.py --n 36 --salida sintetico.csv` (valores inventados: **nunca** los reporte). Los CSV y los informes con datos de participantes **no se suben a Git**.
 
+## Rediseño con Mantine (D-27 · etapa 1: participante)
+
+- **Framework:** [Mantine](https://mantine.dev) 9.8.3 (`@mantine/core`, `@mantine/hooks`), con versión fija. Tema en `frontend/makoto-pwa/src/ui/tema.js`: color principal «pino» (neutro respecto al género), modo claro siempre y botones de al menos 44 px. La tipografía es Atkinson Hyperlegible Next, pensada para baja visión y empaquetada con la app porque la CSP no permite fuentes externas.
+- **Componentes propios** en `src/ui/`:
+  - `EtapasEstudio`: las 4 etapas; en celular, «Paso n de 4», y la pista de voces.
+  - `BarraAcciones`: navegación fija abajo con «Atrás», el estado y la acción principal.
+  - `AyudaEstudio`: preguntas frecuentes en un diálogo.
+  - `Iconos`.
+- **Heurísticas aplicadas:**
+  - estado siempre visible: etapas, voces y contador de pendientes;
+  - control del usuario: «Atrás» donde se puede volver, «Salir del estudio» con confirmación y ayuda siempre a mano;
+  - consistencia: la acción principal siempre abajo a la derecha (ancho completo en celular);
+  - prevención y recuperación de errores: botones deshabilitados con el motivo y salto a la primera pregunta pendiente;
+  - lenguaje del participante.
+- **Dónde no hay «Atrás», a propósito:** cada voz se escucha una vez y su cuestionario queda guardado al enviarlo, para que todas se comparen en las mismas condiciones. La ayuda lo explica.
+- **Panel:** conserva por ahora sus estilos (envoltorio `.legado` en `App.jsx`, reglas con `:where(.legado …)` en `index.css`) y se carga aparte (`React.lazy`). Su rediseño es la etapa 2.
+- **Verificado:** axe-core (WCAG 2.2 AA) sin violaciones en 375 y 1280 px, en las 10 pantallas del participante y del panel, sin desplazamiento horizontal.
+
 ## Diseño y accesibilidad (D-21)
 
 La PWA sigue WCAG 2.2 AA y funciona desde 320 px de ancho, con modo claro y oscuro según el sistema. Reglas para cualquier pantalla nueva:
@@ -373,6 +391,8 @@ powershell -ExecutionPolicy Bypass -File tools\verificar.ps1
 | Panel «Agente»: «Guardar» de una voz no parece hacer nada | Desde el 08/12 la fila muestra «Guardado ✓» o el error en la misma fila. Si el botón está gris, no hay cambios por guardar |
 | Agente: «gemini-3.8-flash is currently experiencing high demand» (503) o «Gemini está saturado» | Pico de demanda de Google. Desde el 08/12 Makoto reintenta tras 1 s y pasa a `gemini-3.6-flash` y luego a `gemini-3.5-flash-lite` (también si un modelo agota su cuota, 429). Cambie el orden con `GoogleAI__ModelosAgente=modeloA,modeloB,…`. Si fallan todos, espere un minuto; con participantes reales conviene activar la facturación (prioridad más alta) |
 | Agente: «Thinking level THINKING_LEVEL_MINIMAL is not supported for this model» | Corregido el 08/12: el nivel por defecto pasó a `low` y, si el modelo rechaza un nivel, se reintenta sin él. Si tenía `Agente__NivelRazonamiento=minimal` en Render, bórrelo |
+| Después de D-27, `npm ci` falla en `verificar.ps1` | `package-lock.json` no coincide con `package.json`. Ejecute `npm install` en `frontend/makoto-pwa` y haga commit de ambos archivos |
+| Después de desplegar D-27 se ve el diseño anterior | La PWA guardó la versión vieja: Ctrl+Shift+R. En el celular, cierre la pestaña y vuelva a abrir el enlace |
 | Tras desplegar D-26: `column c.condicion_adaptacion does not exist` | Falta la migración: `dotnet ef migrations add VozAdaptativa --project backend/Makoto.Api`, commit y desplegar |
 | Agente: el tono sale siempre `sin-datos` | La frase fue muy corta (menos de 1 s con voz) o el navegador no pudo decodificar la grabación. Pida hablar 5–10 s; en el ensayo se ven los números |
 | Agente: el tono sale casi siempre `animado` o `bajo` | Los umbrales no se ajustan a esos micrófonos. Calíbrelos con `tools/tono/probar-tono.mjs` y `UMBRALES` en `vozTono.js` |

@@ -2,6 +2,7 @@
 // Schmidmaier et al., 2024) y un chequeo de manipulación de la voz adaptativa (1–7). Mismo formato que el
 // estudio para poder comparar, pero es un registro aparte (CSV del agente).
 import { useRef, useState } from 'react'
+import { Button } from '@mantine/core'
 import { Deslizador, Opciones } from './Escalas.jsx'
 import { LIKERT_7 } from './opcionesTest.js'
 import { irAPrimeraPendiente } from './formulario.js'
@@ -55,7 +56,7 @@ export default function EvaluacionAgente({ nombre, enviar }) {
       {error && <p className="error" role="alert">{error}</p>}
       <div className="fila">
         <span className="nota" aria-live="polite">{faltan ? `Faltan ${faltan}` : 'Todo respondido'}</span>
-        <button className="principal" disabled={estado === 'enviando'}>{estado === 'enviando' ? 'Enviando…' : 'Enviar'}</button>
+        <Button type="submit" loading={estado === 'enviando'}>Enviar</Button>
       </div>
     </form>
   )
