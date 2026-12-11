@@ -12,14 +12,15 @@ import { IconoCandado, IconoCheck, IconoPausa, IconoPlay } from '../../ui/Iconos
 const seg = (n) => (Number.isFinite(n) ? Math.round(n * 1000) / 1000 : undefined)
 const formato = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00')
 
-export default function ReproductorBloqueado({ src, onTerminado, onEvento }) {
+// D-28: «yaEscuchado» = la voz se escuchó antes de recargar la página: se muestra completa y sin reproducir
+export default function ReproductorBloqueado({ src, onTerminado, onEvento, yaEscuchado = false }) {
   const audio = useRef(null)
   const maximo = useRef(0)
   const clicPlay = useRef(null)   // T2-10: instante del clic en ▶ para medir la latencia hasta el sonido
   const empezo = useRef(false)    // T2-10: distingue el primer inicio (AudioStart) de las reanudaciones
   const devolviendo = useRef(false) // T2-10: el propio reproductor está devolviendo un salto: no es corte ni reanudación
   const avisar = (tipo, datos) => onEvento?.(tipo, datos)
-  const [estado, setEstado] = useState('listo') // listo · reproduciendo · pausado · terminado · error
+  const [estado, setEstado] = useState(yaEscuchado ? 'terminado' : 'listo') // listo · reproduciendo · pausado · terminado · error
   const [tiempo, setTiempo] = useState({ actual: 0, total: 0 })
 
   // Cada voz monta un reproductor nuevo (key={audioUrl} en el padre): el estado empieza de cero.
@@ -98,12 +99,12 @@ export default function ReproductorBloqueado({ src, onTerminado, onEvento }) {
     },
   }
 
-  const avance = tiempo.total ? Math.min(100, (tiempo.actual / tiempo.total) * 100) : 0
+  const avance = yaEscuchado ? 100 : tiempo.total ? Math.min(100, (tiempo.actual / tiempo.total) * 100) : 0
   const sonando = estado === 'reproduciendo'
 
   return (
     <div className="reproductor">
-      <audio ref={audio} src={src} preload="auto" controlsList="nodownload noplaybackrate" disableRemotePlayback {...eventos} />
+      <audio ref={audio} src={yaEscuchado ? undefined : src} preload="auto" controlsList="nodownload noplaybackrate" disableRemotePlayback {...eventos} />
       {/* D-27: botón grande (56 px) y barra de avance de Mantine; el estado también se dice con texto */}
       <Group gap="md" wrap="nowrap" className="controles">
         <ActionIcon size={56} radius="xl" onClick={alternar} disabled={estado === 'terminado' || estado === 'error'}

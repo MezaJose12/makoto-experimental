@@ -533,3 +533,40 @@ button.grabando:hover:not(:disabled) { background: var(--error); color: var(--su
 .evaluacion-agente h3 { margin: 0 0 4px; font-size: 1.1rem; }
 .evaluacion-agente .fila { justify-content: space-between; align-items: center; }
 .estilo-voz { display: block; margin-top: 4px; font-size: .8rem; }
+
+/* ── D-28 · Pantalla única de escucha y cuestionario (maqueta del 10/12): voces | audio + PETS ── */
+.pantalla.pantalla-ancha { max-width: 1120px; }
+.pantalla-voces { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.pantalla-voces > * { min-width: 0; }
+.pantalla-voces-contenido { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+@media (min-width: 900px) {
+  .pantalla-voces { grid-template-columns: 260px minmax(0, 1fr); gap: 24px; }
+  .pantalla-voces-lista { position: sticky; top: 150px; }
+}
+.lista-voces { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio-grande); padding: 16px; box-shadow: var(--sombra); }
+.lista-voces-titulo { margin-bottom: 10px; }
+.lista-voces ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.voz-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--radio); border: 1.5px solid var(--borde); background: var(--superficie); min-height: 56px; }
+.voz-marca { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%;
+  border: 2px solid var(--borde-fuerte); color: var(--suave); font-weight: 800; font-size: .9rem; background: var(--superficie); }
+.voz-texto { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.voz-nombre { font-weight: 700; }
+.voz-detalle { font-size: .8rem; color: var(--suave); }
+.voz-hecha { background: var(--superficie-2); }
+.voz-hecha .voz-marca { background: var(--acento); border-color: var(--acento); color: #fff; }
+.voz-actual { border-color: var(--acento); background: var(--acento-suave); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 18%, transparent); }
+.voz-actual .voz-marca { border-color: var(--acento); color: var(--acento); }
+.voz-actual .voz-detalle { color: var(--acento-hover); font-weight: 700; }
+.voz-pendiente { color: var(--suave); border-style: dashed; }
+/* Celular y tableta: las 6 voces caben en una fila (círculo + nombre corto), sin desplazamiento lateral */
+@media (max-width: 899px) {
+  .lista-voces { padding: 12px; }
+  .lista-voces ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 6px; }
+  .voz-item { flex-direction: column; gap: 4px; min-height: 0; padding: 6px 2px; border-width: 1.5px; text-align: center; }
+  .voz-nombre { font-size: .78rem; white-space: nowrap; }
+  .voz-detalle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* Cuestionario deshabilitado mientras suena el audio */
+.cuestionario-campos { border: 0; padding: 0; margin: 0; min-width: 0; }
+.cuestionario-campos:disabled { opacity: .55; }
+.cuestionario-campos:disabled .opcion, .cuestionario-campos:disabled input[type=range] { cursor: not-allowed; }

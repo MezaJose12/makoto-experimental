@@ -284,6 +284,13 @@ Para ensayar sin datos: `python tools/analisis/datos_sinteticos.py --n 36 --sali
   - consistencia: la acción principal siempre abajo a la derecha (ancho completo en celular);
   - prevención y recuperación de errores: botones deshabilitados con el motivo y salto a la primera pregunta pendiente;
   - lenguaje del participante.
+- **D-28 · Escucha y cuestionario en una sola pantalla** (maqueta del 10/12):
+  - **A la izquierda:** la lista de voces en el orden sorteado, con su estado (evaluada ✓, actual, pendiente 🔒). En celular se vuelve una fila de 6 círculos arriba.
+  - **A la derecha:** la situación, el reproductor y, debajo, el cuestionario PETS de esa voz.
+  - El cuestionario se ve desde el inicio, pero queda deshabilitado hasta que termina el audio. Entonces se desbloquea sin cambiar de pantalla y el foco pasa a su título.
+  - El tiempo del cuestionario (`duracionSeg` de la telemetría) se cuenta desde que se desbloquea.
+  - Si se recarga la página durante el cuestionario, el reproductor aparece completo y sin volver a sonar.
+  - Las voces de la lista no se pueden elegir: el orden lo fija el cuadrado latino.
 - **Dónde no hay «Atrás», a propósito:** cada voz se escucha una vez y su cuestionario queda guardado al enviarlo, para que todas se comparen en las mismas condiciones. La ayuda lo explica.
 - **Panel:** conserva por ahora sus estilos (envoltorio `.legado` en `App.jsx`, reglas con `:where(.legado …)` en `index.css`) y se carga aparte (`React.lazy`). Su rediseño es la etapa 2.
 - **Verificado:** axe-core (WCAG 2.2 AA) sin violaciones en 375 y 1280 px, en las 10 pantallas del participante y del panel, sin desplazamiento horizontal.

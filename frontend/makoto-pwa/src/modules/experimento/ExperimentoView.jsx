@@ -13,6 +13,8 @@ import { ESCENARIO } from './estimulo.js'
 import ReproductorBloqueado from './ReproductorBloqueado.jsx'
 // T2-08: Test por voz (P4) y comparación final con datos anónimos (P5)
 import EvaluacionVoz from './EvaluacionVoz.jsx'
+// D-28: columna de voces de la pantalla única de escucha y cuestionario
+import ListaVoces from './ListaVoces.jsx'
 import ComparacionFinal from './ComparacionFinal.jsx'
 // D-17: perfil anónimo (edad, sexo, carrera, semestre, experiencia y PSS-4) antes de la primera voz
 import PerfilParticipante from './PerfilParticipante.jsx'
@@ -115,13 +117,15 @@ export default function ExperimentoView() {
   // D-21: en cada paso la página vuelve arriba, cambia el título de la pestaña y el foco va al encabezado,
   // para que el lector de pantalla anuncie la pantalla nueva (WCAG 2.4.2 y 2.4.3). Antes, al pasar a la
   // siguiente voz en el celular, la página quedaba abajo, al final del cuestionario anterior.
+  // D-28: escucha y cuestionario de una voz son la misma pantalla: al terminar el audio no se vuelve arriba
+  const pantallaClave = paso === 'escucha' || paso === 'evaluacion' ? `voz-${actual}` : paso
   useEffect(() => {
     if (paso === 'cargando') return
     document.title = `${TITULO_DE[paso] ?? 'Estudio'}${paso === 'escucha' || paso === 'evaluacion' ? ` · Voz ${actual}` : ''} · Makoto`
     window.scrollTo(0, 0)
     const h1 = document.querySelector('main h1')
     if (h1) { h1.setAttribute('tabindex', '-1'); h1.focus({ preventScroll: true }) }
-  }, [paso, actual])
+  }, [pantallaClave]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Retomar una sesión de esta pestaña
   useEffect(() => {
@@ -159,8 +163,12 @@ export default function ExperimentoView() {
 
   async function alTerminarAudio() {
     setTerminada(true)
-    // D-21: al terminar el audio el foco pasa al botón «Evaluar esta voz» (el de reproducir queda deshabilitado)
-    requestAnimationFrame(() => document.getElementById('evaluar-voz')?.focus())
+    // D-28: al terminar el audio se desbloquea el cuestionario en la misma pantalla y el foco va a su título
+    setPaso('evaluacion')
+    requestAnimationFrame(() => {
+      const t = document.getElementById('titulo-cuestionario')
+      if (t) { t.setAttribute('tabindex', '-1'); t.focus({ preventScroll: true }); t.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+    })
     try { await sesiones.finPista(sesion.sesionId, actual) }
     catch (e) { setError(`No se pudo registrar el final del audio: ${e.message}`) }
   }
@@ -199,7 +207,7 @@ export default function ExperimentoView() {
       {sesion?.esPrueba && enCurso && <Text className="aviso-prueba" role="note" size="sm" fw={600}>Sesión de prueba · estas respuestas no cuentan en el estudio</Text>}
       <Group justify="space-between" align="center" wrap="nowrap" gap="sm" className="cabecera-estudio-fila">
         <EtapasEstudio actual={ETAPA_DE[paso]}
-          voces={paso === 'escucha' || paso === 'evaluacion' ? { total, actual, evaluando: paso === 'evaluacion' } : null} />
+          voces={null} />
         {enCurso && (
           <Button variant="subtle" color="red" size="sm" leftSection={<IconoSalir size={18} />} onClick={() => setConfirmarSalida(true)}>
             Salir<span className="solo-escritorio">&nbsp;del estudio</span>
@@ -302,33 +310,31 @@ export default function ExperimentoView() {
     </Stack>
   )
 
-  // ── P3 · Escucha de la voz k ──
-  if (paso === 'escucha') return (
-    <Stack className="pantalla">
+  // ── D-28 · P3 + P4 en una sola pantalla: voces a la izquierda; audio y cuestionario a la derecha ──
+  if (paso === 'escucha' || paso === 'evaluacion') return (
+    <Stack className="pantalla pantalla-ancha">
       {etapas}
-      <Paper p={{ base: 'lg', sm: 'xl' }} shadow="sm">
-        <Title order={1} mb="lg">{pista.etiqueta} <Text span c="dimmed" fw={500} inherit>de {total}</Text></Title>
-        <Burbuja quien="Tú" estudiante>{ESCENARIO}</Burbuja>
-        <Burbuja quien={`Asistente · ${pista.etiqueta}`}>
-          <ReproductorBloqueado key={pista.audioUrl} src={urlApi(pista.audioUrl)} onTerminado={alTerminarAudio}
-            onEvento={alEventoAudio} />
-        </Burbuja>
-        <MensajeError texto={error} />
-      </Paper>
-      <BarraAcciones estado={terminada ? 'Audio completo' : 'Se activa al terminar el audio'}
-        principal={{ id: 'evaluar-voz', texto: 'Evaluar esta voz', onClick: () => setPaso('evaluacion'), disabled: !terminada }} />
-    </Stack>
-  )
-
-  // ── P4 · Evaluación de la voz k (T2-08) ──
-  if (paso === 'evaluacion') return (
-    <Stack className="pantalla">
-      {etapas}
-      {items
-        ? <EvaluacionVoz key={actual} sesionId={sesion.sesionId} pista={pista} total={total} items={items} onEnviada={siguiente}
-            conControl={actual === sesion.pistaControlAtencion} />
-        : <Text ta="center" c="dimmed" role="status">Cargando el cuestionario…</Text>}
-      <MensajeError texto={error} />
+      <div className="pantalla-voces">
+        <aside className="pantalla-voces-lista">
+          <ListaVoces pistas={sesion.pistas} actual={actual} evaluando={paso === 'evaluacion'} />
+        </aside>
+        <div className="pantalla-voces-contenido">
+          <Paper p={{ base: 'lg', sm: 'xl' }} shadow="sm">
+            <Title order={1} mb="md">{pista.etiqueta} <Text span c="dimmed" fw={500} inherit>de {total}</Text></Title>
+            <Burbuja quien="Tú" estudiante>{ESCENARIO}</Burbuja>
+            <Burbuja quien={`Asistente · ${pista.etiqueta}`}>
+              {/* Si recargó durante el cuestionario, la voz ya se escuchó: el reproductor queda completo */}
+              <ReproductorBloqueado key={pista.audioUrl} src={urlApi(pista.audioUrl)} onTerminado={alTerminarAudio}
+                onEvento={alEventoAudio} yaEscuchado={paso === 'evaluacion' && !terminada} />
+            </Burbuja>
+            <MensajeError texto={error} />
+          </Paper>
+          {items
+            ? <EvaluacionVoz key={actual} sesionId={sesion.sesionId} pista={pista} total={total} items={items} onEnviada={siguiente}
+                conControl={actual === sesion.pistaControlAtencion} bloqueado={paso !== 'evaluacion'} />
+            : <Text ta="center" c="dimmed" role="status">Cargando el cuestionario…</Text>}
+        </div>
+      </div>
     </Stack>
   )
 

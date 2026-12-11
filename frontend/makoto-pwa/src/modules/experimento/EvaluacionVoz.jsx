@@ -12,7 +12,7 @@ import { LIKERT_7 } from './opcionesTest.js'
 // → chequeos de manipulación (género y tono percibidos, naturalidad, escucha completa) → comentario opcional.
 // D-17: en la voz del medio se mezcla con PETS un ítem de control de atención («mueve esta barra hasta 100»).
 // Fuera del componente: el linter no admite Date.now() dentro del render
-const segundosDesde = (t) => String(Math.round((Date.now() - t) / 1000))
+const segundosDesde = (t) => { const ahora = Date.now(); return String(Math.round((ahora - (t ?? ahora)) / 1000)) }
 
 const barajar = (lista) => {
   const copia = [...lista]
@@ -23,7 +23,9 @@ const barajar = (lista) => {
   return copia
 }
 
-export default function EvaluacionVoz({ sesionId, pista, total, items, onEnviada, conControl = false }) {
+// D-28: «bloqueado» = el audio aún no termina (el cuestionario se ve pero no se puede responder);
+// en la pantalla única el título es h2 porque el h1 es «Voz k de n».
+export default function EvaluacionVoz({ sesionId, pista, total, items, onEnviada, conControl = false, bloqueado = false }) {
   // D-22: si hay un borrador de esta voz (recargó la página), se recuperan sus respuestas y el mismo orden de PETS
   const parte = `voz-${pista.indice}`
   const [borrador] = useState(() => leerBorrador(sesionId, parte))
@@ -37,15 +39,17 @@ export default function EvaluacionVoz({ sesionId, pista, total, items, onEnviada
   const intencion = items.filter((i) => i.instrumento === 'INTENCION')
   // D-17: solo los ítems de esta voz (el PSS-4 se respondió en el perfil)
   const deEstaVoz = [...pets, ...calidez, ...intencion]
-  const [inicio] = useState(() => borrador?.inicio ?? Date.now())
+  const inicio = useRef(borrador?.inicio ?? null)
+  // D-28: el tiempo del cuestionario empieza cuando se desbloquea (no cuenta la escucha)
+  useEffect(() => { if (!bloqueado && inicio.current == null) inicio.current = Date.now() }, [bloqueado])
   const [valores, setValores] = useState(() => borrador?.valores ?? {})
   const [chk, setChk] = useState(() => borrador?.chk ?? { generoPercibido: null, tono: null, naturalidad: null, escuchaCompleta: null })
   const [comentario, setComentario] = useState(() => borrador?.comentario ?? '')
 
   // D-22: cada cambio se guarda como borrador de esta pestaña
   useEffect(() => {
-    guardarBorrador(sesionId, parte, { ordenPets: pets.map((i) => i.id), inicio, valores, chk, comentario })
-  }, [sesionId, parte, pets, inicio, valores, chk, comentario])
+    guardarBorrador(sesionId, parte, { ordenPets: pets.map((i) => i.id), inicio: inicio.current, valores, chk, comentario })
+  }, [sesionId, parte, pets, valores, chk, comentario])
   const [error, setError] = useState(null)
   const [enviando, setEnviando] = useState(false)
   // D-21: las pendientes se marcan solo después del primer intento de envío
@@ -72,7 +76,7 @@ export default function EvaluacionVoz({ sesionId, pista, total, items, onEnviada
       })
       telemetria.enviar(sesionId, 'TestSubmit', {
         pista: pista.indice,
-        detalles: { ordenPets: pets.map((i) => i.codigo).join(','), duracionSeg: segundosDesde(inicio) },
+        detalles: { ordenPets: pets.map((i) => i.codigo).join(','), duracionSeg: segundosDesde(inicio.current) },
       })
       borrarBorrador(sesionId, parte)
       onEnviada()
@@ -84,8 +88,15 @@ export default function EvaluacionVoz({ sesionId, pista, total, items, onEnviada
   return (
     <>
     <Paper p={{ base: 'lg', sm: 'xl' }} shadow="sm" className="cuestionario" ref={formulario}>
-      <Title order={1} mb={4}>¿Qué te pareció la {pista.etiqueta}?</Title>
+      <Title order={2} size="h2" mb={4} id="titulo-cuestionario">¿Qué te pareció la {pista.etiqueta}?</Title>
       <Text c="dimmed" mb="lg">Responde pensando solo en la respuesta que acabas de escuchar. No hay respuestas correctas ni incorrectas.</Text>
+      {bloqueado && (
+        <Alert variant="light" color="ambar" mb="lg" title="Primero escucha el audio completo">
+          Las preguntas se activan cuando termine la {pista.etiqueta}.
+        </Alert>
+      )}
+      {/* D-28: mientras suena el audio, todo el cuestionario queda deshabilitado */}
+      <fieldset disabled={bloqueado} className="cuestionario-campos">
 
       <Title order={2} mt="lg" mb={4}>Empatía percibida</Title>
       <Text c="dimmed" size="sm" mb="sm">Toca o arrastra cada barra según tu grado de acuerdo (0 a 100).</Text>
@@ -121,11 +132,12 @@ export default function EvaluacionVoz({ sesionId, pista, total, items, onEnviada
           value={comentario} onChange={(e) => setComentario(e.currentTarget.value)} placeholder="¿Qué te transmitió? ¿Qué cambiarías?" />
       </div>
 
+      </fieldset>
       {error && <Alert color="red" variant="light" role="alert" mt="md">{error}</Alert>}
     </Paper>
     {/* D-21/D-27: barra fija abajo con el contador de pendientes y el botón (visible sin bajar hasta el final) */}
-    <BarraAcciones estado={faltan > 0 ? `Faltan ${faltan} de ${deEstaVoz.length + 4}` : 'Todo respondido ✓'}
-      principal={{ texto: enviando ? 'Guardando…' : pista.indice >= total ? 'Ir a la comparación final' : 'Siguiente voz', onClick: enviar, cargando: enviando }} />
+    <BarraAcciones estado={bloqueado ? 'Escucha el audio completo para responder' : faltan > 0 ? `Faltan ${faltan} de ${deEstaVoz.length + 4}` : 'Todo respondido ✓'}
+      principal={{ texto: enviando ? 'Guardando…' : pista.indice >= total ? 'Ir a la comparación final' : 'Siguiente voz', onClick: enviar, cargando: enviando, disabled: bloqueado }} />
     </>
   )
 }
